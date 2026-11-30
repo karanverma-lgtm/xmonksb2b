@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap } from "lucide-react";
+import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, Clock, ArrowUpDown, XCircle } from "lucide-react";
 import { STAGES, STAGE_ORDER } from "@/constants/stages";
 import { VALID_USERS } from "@/constants/users";
 import { LEAD_SOURCES } from "@/constants/leadSources";
@@ -28,6 +28,13 @@ interface FilterBarProps {
   onResetFilters: () => void;
   filteredCount: number;
   totalCount: number;
+  dealsLostCount?: number;
+  onOpenDealsLost?: () => void;
+  inactivityFilter?: "all" | "silent";
+  setInactivityFilter?: (val: "all" | "silent") => void;
+  silentCount?: number;
+  sortBySilence?: boolean;
+  setSortBySilence?: (val: boolean) => void;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
@@ -51,6 +58,13 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onResetFilters,
   filteredCount,
   totalCount,
+  dealsLostCount = 0,
+  onOpenDealsLost,
+  inactivityFilter = "all",
+  setInactivityFilter,
+  silentCount = 0,
+  sortBySilence = false,
+  setSortBySilence,
 }) => {
   const hasActiveFilters =
     searchTerm ||
@@ -60,6 +74,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     selectedStage !== "all" ||
     selectedLeadSource !== "all" ||
     selectedProgram !== "all" ||
+    inactivityFilter === "silent" ||
+    sortBySilence ||
     (isAdmin && selectedPartner !== "all");
 
   const partnerOptions = [
@@ -217,9 +233,9 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         </div>
       </div>
 
-      {/* Active Filter Indicators & Reset CTA */}
-      <div className="flex items-center justify-between text-xs border-t border-slate-100 dark:border-slate-800/80 pt-2.5">
-        <div className="flex items-center space-x-2 text-slate-500 flex-wrap gap-y-1">
+      {/* Active Filter Indicators, Silence Quick Filters, Deals Lost & Reset CTA */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs border-t border-slate-100 dark:border-slate-800/80 pt-2.5">
+        <div className="flex items-center space-x-2 text-slate-500 flex-wrap gap-y-1.5">
           <span>Showing <strong className="text-indigo-600 dark:text-indigo-400">{filteredCount}</strong> of {totalCount} leads</span>
           {hasActiveFilters && (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
@@ -244,17 +260,78 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               <span>Program: {selectedProgram}</span>
             </span>
           )}
+
+          {/* Silent / Needs Follow-up Filter Chip */}
+          {setInactivityFilter && (
+            <button
+              type="button"
+              onClick={() => setInactivityFilter(inactivityFilter === "silent" ? "all" : "silent")}
+              className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                inactivityFilter === "silent"
+                  ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                  : "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-950/70"
+              }`}
+              title="Show active leads not spoken to in 8+ days or missing feedback"
+            >
+              <Clock className="w-3 h-3" />
+              <span>Silent / Needs Follow-up</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                  inactivityFilter === "silent"
+                    ? "bg-white/20 text-white"
+                    : "bg-amber-200/80 dark:bg-amber-900 text-amber-900 dark:text-amber-200"
+                }`}
+              >
+                {silentCount}
+              </span>
+            </button>
+          )}
+
+          {/* Sort by Longest Silent Toggle */}
+          {setSortBySilence && (
+            <button
+              type="button"
+              onClick={() => setSortBySilence(!sortBySilence)}
+              className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                sortBySilence
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"
+              }`}
+              title="Surface leads without recent feedback or longest silence to the top"
+            >
+              <ArrowUpDown className="w-3 h-3" />
+              <span>Sort: Longest Silent</span>
+            </button>
+          )}
         </div>
 
-        {hasActiveFilters && (
-          <button
-            onClick={onResetFilters}
-            className="flex items-center space-x-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs font-medium transition"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Clear Filters</span>
-          </button>
-        )}
+        <div className="flex items-center space-x-2 shrink-0">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="flex items-center space-x-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs font-medium transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear Filters</span>
+            </button>
+          )}
+
+          {onOpenDealsLost && (
+            <button
+              type="button"
+              onClick={onOpenDealsLost}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80 transition shadow-2xs cursor-pointer"
+              title="View all Deal Lost opportunities & restore or return them to Client List"
+            >
+              <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>Deals Lost</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
+                {dealsLostCount}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -58,7 +58,7 @@ export const STAGES: Record<LeadStage, StageInfo> = {
   },
   closed_lost: {
     id: "closed_lost",
-    label: "Closed Lost",
+    label: "Deal Lost",
     weightage: 0,
     description: "Opportunity passed or deferred for future consideration",
     badgeBg: "bg-rose-500/10 dark:bg-rose-500/20",

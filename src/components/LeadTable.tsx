@@ -27,11 +27,18 @@ import {
   SlidersHorizontal,
   Eye,
   Clock,
+  Grid2x2,
 } from "lucide-react";
 import { formatINR, formatClosureMonth } from "@/lib/formatters";
 import { PRESET_PROGRAMS, getProgramBadgeStyle } from "@/constants/programs";
 import { LEAD_SOURCES, getLeadSourceBadgeStyle } from "@/constants/leadSources";
 import { SpringButton } from "@/components/spring";
+import {
+  getCompanyInitials,
+  getLeadActivitySummary,
+  getSilenceBadgeClasses,
+} from "@/lib/leadActivity";
+import { LeadHoverPreview } from "./LeadHoverPreview";
 
 interface LeadTableProps {
   leads: Lead[];
@@ -44,6 +51,7 @@ interface LeadTableProps {
   onExportLeads?: () => void;
   onMoveToBilling?: (lead: Lead) => void;
   onSendToDelivery?: (lead: Lead) => void;
+  externalSortBySilence?: boolean;
 }
 
 export const LeadTable: React.FC<LeadTableProps> = ({
@@ -56,10 +64,11 @@ export const LeadTable: React.FC<LeadTableProps> = ({
   onExportLeads,
   onMoveToBilling,
   onSendToDelivery,
+  externalSortBySilence = false,
 }) => {
   const [sortBy, setSortBy] = useState<"dealValue" | "weightage" | "updatedAt">("updatedAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-  const [viewLayout, setViewLayout] = useState<"compact" | "grid" | "wide">("grid");
+  const [viewLayout, setViewLayout] = useState<"logos" | "compact" | "grid" | "wide">("grid");
 
   // Inline program editing state
   const [editingLeadId, setEditingLeadId] = useState<string | null>(null);
@@ -69,8 +78,12 @@ export const LeadTable: React.FC<LeadTableProps> = ({
   const [editingSourceLeadId, setEditingSourceLeadId] = useState<string | null>(null);
   const [selectedSourceInput, setSelectedSourceInput] = useState<string>("");
 
-  // Sort leads
+  // Sort leads (respect externalSortBySilence when enabled from FilterBar)
   const sortedLeads = [...leads].sort((a, b) => {
+    if (externalSortBySilence) {
+      return getLeadActivitySummary(b).sortScore - getLeadActivitySummary(a).sortScore;
+    }
+
     let aVal: number | string = a[sortBy];
     let bVal: number | string = b[sortBy];
 
@@ -133,8 +146,21 @@ export const LeadTable: React.FC<LeadTableProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* View Layout Switcher (Cards & Wide Only) */}
+          {/* View Layout Switcher (Logos Quick Scan, Cards & Wide) */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewLayout("logos")}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                viewLayout === "logos"
+                  ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              }`}
+              title="Logos Quick Scan: Ultra-compact Name + Logo grid with hover feedback preview"
+            >
+              <Grid2x2 className="w-3.5 h-3.5" />
+              <span>Logos</span>
+            </button>
             <button
               type="button"
               onClick={() => setViewLayout("grid")}
@@ -177,6 +203,65 @@ export const LeadTable: React.FC<LeadTableProps> = ({
           )}
         </div>
       </div>
+
+      {/* VIEW 0: ULTRA-COMPACT LOGOS QUICK-SCAN GRID */}
+      {viewLayout === "logos" && (
+        <div className="p-4 bg-slate-50/50 dark:bg-slate-950/20">
+          {sortedLeads.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-xs">
+              No matching B2B clients found.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+              {sortedLeads.map((lead) => {
+                const stageInfo = STAGES[lead.stage];
+                const activity = getLeadActivitySummary(lead);
+                const silenceStyle = getSilenceBadgeClasses(activity.status);
+
+                return (
+                  <LeadHoverPreview key={lead.id} lead={lead}>
+                    <div
+                      onClick={() => onSelectLead(lead)}
+                      className="group p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition-all cursor-pointer flex flex-col items-center text-center space-y-2 h-full justify-between"
+                    >
+                      <div className="flex flex-col items-center space-y-2 w-full min-w-0">
+                        {lead.companyLogo ? (
+                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs shrink-0">
+                            <img
+                              src={lead.companyLogo}
+                              alt={lead.companyName}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-black text-sm flex items-center justify-center shadow-xs shrink-0">
+                            {getCompanyInitials(lead.companyName)}
+                          </div>
+                        )}
+                        <div className="w-full min-w-0">
+                          <h4 className="font-bold text-xs text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 truncate">
+                            {lead.companyName}
+                          </h4>
+                          <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                            {stageInfo?.label} • {formatCurrency(lead.dealValue)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[9px] font-bold border max-w-full ${silenceStyle.pill}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${silenceStyle.dot}`} />
+                        <span className="truncate">{activity.badgeLabel}</span>
+                      </span>
+                    </div>
+                  </LeadHoverPreview>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* VIEW 1: FIT-TO-SCREEN COMPACT TABLE (ZERO HORIZONTAL SCROLL) */}
       {viewLayout === "compact" && (
@@ -225,46 +310,62 @@ export const LeadTable: React.FC<LeadTableProps> = ({
                       key={lead.id}
                       className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* 1. Client / Company */}
+                      {/* 1. Client / Company (with Hover Preview & Last Spoken badge) */}
                       <td className="py-3 px-3.5 align-top">
-                        <div className="flex items-start space-x-2.5">
-                          {lead.companyLogo ? (
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="w-8 h-8 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 cursor-pointer shadow-2xs border border-slate-200/80 dark:border-slate-700/80 mt-0.5"
-                            >
-                              <img
-                                src={lead.companyLogo}
-                                alt={lead.companyName}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                          ) : (
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 cursor-pointer mt-0.5 border border-indigo-200/40 dark:border-indigo-800/40"
-                            >
-                              <Building2 className="w-4 h-4" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer flex items-center flex-wrap gap-1 leading-snug"
-                            >
-                              <span>{lead.companyName}</span>
-                              {lead.city && (
-                                <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
-                                  <MapPin className="w-2.5 h-2.5 text-indigo-400" />
-                                  <span>{lead.city}</span>
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {lead.industry || "General B2B"}
+                        <LeadHoverPreview lead={lead}>
+                          <div className="flex items-start space-x-2.5">
+                            {lead.companyLogo ? (
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="w-8 h-8 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 cursor-pointer shadow-2xs border border-slate-200/80 dark:border-slate-700/80 mt-0.5"
+                              >
+                                <img
+                                  src={lead.companyLogo}
+                                  alt={lead.companyName}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center flex-shrink-0 cursor-pointer mt-0.5 border border-indigo-200/40 dark:border-indigo-800/40"
+                              >
+                                <Building2 className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer flex items-center flex-wrap gap-1 leading-snug"
+                              >
+                                <span>{lead.companyName}</span>
+                                {lead.city && (
+                                  <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                    <MapPin className="w-2.5 h-2.5 text-indigo-400" />
+                                    <span>{lead.city}</span>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                {lead.industry || "General B2B"}
+                              </div>
+                              {(() => {
+                                const activity = getLeadActivitySummary(lead);
+                                const silenceStyle = getSilenceBadgeClasses(activity.status);
+                                return (
+                                  <div className="mt-1">
+                                    <span
+                                      className={`inline-flex items-center space-x-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${silenceStyle.pill}`}
+                                    >
+                                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${silenceStyle.dot}`} />
+                                      <span>{activity.badgeLabel}</span>
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
-                        </div>
+                        </LeadHoverPreview>
                       </td>
 
                       {/* 2. Pitched Program & Lead Source (Stacked Compactly) */}
@@ -612,51 +713,66 @@ export const LeadTable: React.FC<LeadTableProps> = ({
                     key={lead.id}
                     className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs hover:shadow-md transition-all space-y-3"
                   >
-                    {/* Card Top: Logo, Company & Stage */}
+                    {/* Card Top: Logo, Company (Hover Preview) & Stage + Last Spoken */}
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        {lead.companyLogo ? (
-                          <div
-                            onClick={() => onSelectLead(lead)}
-                            className="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer border border-slate-200 dark:border-slate-700"
-                          >
-                            <img
-                              src={lead.companyLogo}
-                              alt={lead.companyName}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                        ) : (
-                          <div
-                            onClick={() => onSelectLead(lead)}
-                            className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 cursor-pointer border border-indigo-200 dark:border-indigo-800"
-                          >
-                            <Building2 className="w-4 h-4" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <h4
-                            onClick={() => onSelectLead(lead)}
-                            className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer text-sm truncate"
-                          >
-                            {lead.companyName}
-                          </h4>
-                          <div className="text-[11px] text-slate-500 flex items-center space-x-1.5 truncate">
-                            <span>{lead.industry || "General B2B"}</span>
-                            {lead.city && (
-                              <span>• {lead.city}</span>
-                            )}
+                      <LeadHoverPreview lead={lead} className="min-w-0 flex-1">
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          {lead.companyLogo ? (
+                            <div
+                              onClick={() => onSelectLead(lead)}
+                              className="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer border border-slate-200 dark:border-slate-700"
+                            >
+                              <img
+                                src={lead.companyLogo}
+                                alt={lead.companyName}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          ) : (
+                            <div
+                              onClick={() => onSelectLead(lead)}
+                              className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 cursor-pointer border border-indigo-200 dark:border-indigo-800"
+                            >
+                              <Building2 className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <h4
+                              onClick={() => onSelectLead(lead)}
+                              className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer text-sm truncate"
+                            >
+                              {lead.companyName}
+                            </h4>
+                            <div className="text-[11px] text-slate-500 flex items-center space-x-1.5 truncate">
+                              <span>{lead.industry || "General B2B"}</span>
+                              {lead.city && <span>• {lead.city}</span>}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </LeadHoverPreview>
 
-                      {/* Stage Pill */}
-                      <span
-                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${stageInfo.badgeBg} ${stageInfo.badgeText}`}
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" />
-                        <span>{stageInfo.label}</span>
-                      </span>
+                      {/* Stage & Silence Pills */}
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${stageInfo.badgeBg} ${stageInfo.badgeText}`}
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" />
+                          <span>{stageInfo.label}</span>
+                        </span>
+                        {(() => {
+                          const activity = getLeadActivitySummary(lead);
+                          const silenceStyle = getSilenceBadgeClasses(activity.status);
+                          return (
+                            <span
+                              className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${silenceStyle.pill}`}
+                              title={`Last activity: ${activity.lastSpokenFormatted}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${silenceStyle.dot}`} />
+                              <span>{activity.badgeLabel}</span>
+                            </span>
+                          );
+                        })()}
+                      </div>
                     </div>
 
                     {/* Program & Source Pills */}
@@ -812,43 +928,59 @@ export const LeadTable: React.FC<LeadTableProps> = ({
                       key={lead.id}
                       className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Company */}
+                      {/* Company (with Hover Preview & Last Spoken badge) */}
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center space-x-3">
-                          {lead.companyLogo ? (
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 cursor-pointer shadow-xs border border-slate-200/80 dark:border-slate-700/80"
-                            >
-                              <img
-                                src={lead.companyLogo}
-                                alt={lead.companyName}
-                              />
+                        <LeadHoverPreview lead={lead}>
+                          <div className="flex items-center space-x-3">
+                            {lead.companyLogo ? (
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center flex-shrink-0 cursor-pointer shadow-xs border border-slate-200/80 dark:border-slate-700/80"
+                              >
+                                <img
+                                  src={lead.companyLogo}
+                                  alt={lead.companyName}
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex-shrink-0 cursor-pointer"
+                              >
+                                <Building2 className="w-4 h-4" />
+                              </div>
+                            )}
+                            <div>
+                              <div
+                                onClick={() => onSelectLead(lead)}
+                                className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 cursor-pointer flex items-center space-x-2"
+                              >
+                                <span>{lead.companyName}</span>
+                                {lead.city && (
+                                  <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                    <MapPin className="w-2.5 h-2.5 text-indigo-400" />
+                                    <span>{lead.city}</span>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center space-x-2 mt-0.5">
+                                <span className="text-xs text-slate-500">{lead.industry}</span>
+                                {(() => {
+                                  const activity = getLeadActivitySummary(lead);
+                                  const silenceStyle = getSilenceBadgeClasses(activity.status);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center space-x-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${silenceStyle.pill}`}
+                                    >
+                                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${silenceStyle.dot}`} />
+                                      <span>{activity.badgeLabel}</span>
+                                    </span>
+                                  );
+                                })()}
+                              </div>
                             </div>
-                          ) : (
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex-shrink-0 cursor-pointer"
-                            >
-                              <Building2 className="w-4 h-4" />
-                            </div>
-                          )}
-                          <div>
-                            <div
-                              onClick={() => onSelectLead(lead)}
-                              className="font-bold text-slate-900 dark:text-white hover:text-indigo-600 cursor-pointer flex items-center space-x-2"
-                            >
-                              <span>{lead.companyName}</span>
-                              {lead.city && (
-                                <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500">
-                                  <MapPin className="w-2.5 h-2.5 text-indigo-400" />
-                                  <span>{lead.city}</span>
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs text-slate-500">{lead.industry}</div>
                           </div>
-                        </div>
+                        </LeadHoverPreview>
                       </td>
 
                       {/* Pitched Program Column */}

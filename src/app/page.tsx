@@ -41,6 +41,7 @@ import { FilterBar } from "@/components/FilterBar";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { LeadTable } from "@/components/LeadTable";
 import { LeadDetailModal } from "@/components/LeadDetailModal";
+import { DealsLostModal } from "@/components/DealsLostModal";
 import { AddLeadModal } from "@/components/AddLeadModal";
 import { BulkUploadModal } from "@/components/BulkUploadModal";
 import { AnalyticsCharts } from "@/components/AnalyticsCharts";
@@ -73,7 +74,9 @@ import {
   markAdminCommentRead,
   addReplyToAdminComment,
   completeColdClientFollowup,
+  returnLeadToOutreach,
 } from "@/lib/outreachService";
+import { getLeadActivitySummary, isLeadSilent } from "@/lib/leadActivity";
 import { STAGES } from "@/constants/stages";
 import { LoginForm } from "@/components/LoginForm";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
@@ -368,6 +371,9 @@ export default function Home() {
   const [selectedPartner, setSelectedPartner] = useState("all");
   const [selectedLeadSource, setSelectedLeadSource] = useState("all");
   const [selectedProgram, setSelectedProgram] = useState("all");
+  const [showDealsLostModal, setShowDealsLostModal] = useState(false);
+  const [inactivityFilter, setInactivityFilter] = useState<"all" | "silent">("all");
+  const [sortBySilence, setSortBySilence] = useState(false);
   const [emailTabPrefill, setEmailTabPrefill] = useState<{ email: string; name?: string; company?: string } | null>(null);
   const [emailTabBulkPrefill, setEmailTabBulkPrefill] = useState<ParsedCSVEmailRecipient[] | null>(null);
   const [emailTabAttachmentsPrefill, setEmailTabAttachmentsPrefill] = useState<EmailAttachment[] | null>(null);
@@ -625,9 +631,16 @@ export default function Home() {
       if (currentWeight !== Number(selectedWeightage)) return false;
     }
 
-    // 3. Stage filter
+    // 3. Stage filter (hide Deal Lost / closed_lost from active Pipeline views unless explicitly selected)
     if (selectedStage !== "all") {
       if (lead.stage !== selectedStage) return false;
+    } else if (lead.stage === "closed_lost") {
+      return false;
+    }
+
+    // 4. Silence / Follow-up Needed filter
+    if (inactivityFilter === "silent" && !isLeadSilent(lead)) {
+      return false;
     }
 
     // 4. From Date filter (Compares ISO date string YYYY-MM-DD)
@@ -674,6 +687,8 @@ export default function Home() {
     setSelectedPartner("all");
     setSelectedLeadSource("all");
     setSelectedProgram("all");
+    setInactivityFilter("all");
+    setSortBySilence(false);
     if (currentUser) {
       saveUserPreferencesToFirestore(currentUser.username, {
         searchTerm: "",
@@ -685,6 +700,28 @@ export default function Home() {
       });
     }
   };
+
+  const dealsLostLeads = useMemo(
+    () => userScopedLeads.filter((l: Lead) => l.stage === "closed_lost"),
+    [userScopedLeads]
+  );
+
+  const activePipelineBaseCount = useMemo(
+    () => userScopedLeads.filter((l: Lead) => l.stage !== "closed_lost").length,
+    [userScopedLeads]
+  );
+
+  const silentLeadsCount = useMemo(
+    () => userScopedLeads.filter((l: Lead) => isLeadSilent(l)).length,
+    [userScopedLeads]
+  );
+
+  const displayedPipelineLeads = useMemo(() => {
+    if (!sortBySilence) return filteredLeads;
+    return [...filteredLeads].sort(
+      (a, b) => getLeadActivitySummary(b).sortScore - getLeadActivitySummary(a).sortScore
+    );
+  }, [filteredLeads, sortBySilence]);
 
   // Calculate total weighted pipeline across filtered leads
   const activeFilteredLeads = filteredLeads.filter((l: Lead) => l.stage !== "closed_lost");
@@ -1143,6 +1180,23 @@ export default function Home() {
 
   const handleUpdateColdClient = async (id: string, updates: Partial<ColdClient>) => {
     await updateColdClient(id, updates);
+  };
+
+  const handleReturnLeadToOutreach = async (
+    lead: Lead,
+    targetStatus: ColdClientStatus = "future_prospect",
+    reason?: string
+  ) => {
+    const result = await returnLeadToOutreach(
+      lead,
+      currentUser?.name || "Admin User",
+      targetStatus,
+      reason
+    );
+    setColdClients((prev) => {
+      const exists = prev.some((c) => c.id === result.id);
+      return exists ? prev.map((c) => (c.id === result.id ? result : c)) : [result, ...prev];
+    });
   };
 
   const handleLogOutreachTouchpoint = async (
@@ -2430,7 +2484,16 @@ export default function Home() {
               isAdmin={isAdmin || isReadOnly}
               onResetFilters={handleResetFilters}
               filteredCount={filteredLeads.length}
-              totalCount={userScopedLeads.length}
+              totalCount={
+                selectedStage === "closed_lost" ? userScopedLeads.length : activePipelineBaseCount
+              }
+              dealsLostCount={dealsLostLeads.length}
+              onOpenDealsLost={() => setShowDealsLostModal(true)}
+              inactivityFilter={inactivityFilter}
+              setInactivityFilter={setInactivityFilter}
+              silentCount={silentLeadsCount}
+              sortBySilence={sortBySilence}
+              setSortBySilence={setSortBySilence}
             />
           </>
         )}
@@ -2438,7 +2501,7 @@ export default function Home() {
         {/* Tab Views */}
         {!isRestrictedToDelivery && isTabPermitted("kanban") && activeTab === "kanban" && (
           <KanbanBoard
-            leads={filteredLeads}
+            leads={displayedPipelineLeads}
             onSelectLead={(lead) => setSelectedLead(lead)}
             onUpdateStage={isReadOnly ? () => {} : handleUpdateStage}
             onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
@@ -2451,7 +2514,7 @@ export default function Home() {
 
         {!isRestrictedToDelivery && isTabPermitted("table") && activeTab === "table" && (
           <LeadTable
-            leads={filteredLeads}
+            leads={displayedPipelineLeads}
             onSelectLead={(lead) => setSelectedLead(lead)}
             onUpdateStage={isReadOnly ? () => {} : handleUpdateStage}
             onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
@@ -2461,6 +2524,7 @@ export default function Home() {
             onExportLeads={canExport ? handleExportLeads : undefined}
             onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
             onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
+            externalSortBySilence={sortBySilence}
           />
         )}
 
@@ -2888,6 +2952,20 @@ export default function Home() {
           onAddInvoice={isReadOnly ? undefined : handleAddLeadInvoice}
           onUpdateSingleInvoice={isReadOnly ? undefined : handleUpdateLeadSingleInvoice}
           onDeleteInvoice={isReadOnly ? undefined : handleDeleteLeadInvoice}
+          onReturnToOutreach={isReadOnly ? undefined : (lead) => handleReturnLeadToOutreach(lead)}
+        />
+      )}
+
+      {/* Deals Lost Archive Modal (Restore to Pipeline or Send Back to Client List) */}
+      {!isRestrictedToDelivery && (
+        <DealsLostModal
+          isOpen={showDealsLostModal}
+          onClose={() => setShowDealsLostModal(false)}
+          lostLeads={dealsLostLeads}
+          onSelectLead={(lead) => setSelectedLead(lead)}
+          onRestoreLead={isReadOnly ? () => {} : handleUpdateStage}
+          onReturnToOutreach={isReadOnly ? undefined : handleReturnLeadToOutreach}
+          readOnly={isReadOnly}
         />
       )}
 

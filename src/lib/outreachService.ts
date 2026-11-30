@@ -11,6 +11,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { ColdClient, OutreachTouchpoint, ColdClientStatus, OutreachChannel, AdminComment, AdminCommentReply } from "@/types/outreach";
+import { Lead } from "@/types/lead";
 import { formatTimestamp, sanitizeForFirestore, createLead } from "./leadsService";
 import { UserAccount } from "@/constants/users";
 
@@ -783,4 +784,102 @@ export async function completeColdClientFollowup(
     nextFollowUpTime: "",
     activityDate: activityDate,
   });
+}
+
+/**
+ * Returns a Pipeline lead (e.g. a Deal Lost / "No" client) back to the Outreach Client List
+ * without deleting its history. Reactivates an existing matching ColdClient if one exists,
+ * or creates a new ColdClient entry preserving contacts, logo, owner, and pipeline notes.
+ */
+export async function returnLeadToOutreach(
+  lead: Lead,
+  author: string = "Admin User",
+  targetStatus: ColdClientStatus = "future_prospect",
+  reason?: string
+): Promise<ColdClient> {
+  const now = new Date();
+  const timestampIso = now.toISOString();
+  const formattedDate = formatTimestamp(now);
+  const cleanReason = (reason || "").trim();
+
+  const latestPipelineLog =
+    Array.isArray(lead.journeyLogs) && lead.journeyLogs.length > 0
+      ? [...lead.journeyLogs].sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+        )[0]
+      : null;
+
+  const summaryParts = [
+    `Returned to Client List from Pipeline (Deal Lost)`,
+    cleanReason ? `Reason: ${cleanReason}` : "",
+    latestPipelineLog?.description ? `Latest Pipeline Note: ${latestPipelineLog.description}` : "",
+  ].filter(Boolean);
+
+  const returnTouchpoint: OutreachTouchpoint = {
+    id: "tp-return-" + Date.now(),
+    timestamp: timestampIso,
+    formattedDate,
+    channel: "note",
+    summary: summaryParts.join(" — "),
+    author: author || lead.owner || "Sales Representative",
+    time: now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true }),
+    activityDate: timestampIso.split("T")[0],
+  };
+
+  const currentClients = getStoredLocalColdClients();
+  const leadEmailLower = (lead.contactEmail || "").toLowerCase().trim();
+  const leadCompanyLower = (lead.companyName || "").toLowerCase().trim();
+
+  const existingClient = currentClients.find((c) => {
+    if (c.convertedLeadId && c.convertedLeadId === lead.id) return true;
+    const sameCompany = (c.companyName || "").toLowerCase().trim() === leadCompanyLower;
+    const sameEmail = leadEmailLower && (c.email || "").toLowerCase().trim() === leadEmailLower;
+    return sameCompany && (sameEmail || !leadEmailLower);
+  });
+
+  if (existingClient) {
+    const updatedTouchpoints = [returnTouchpoint, ...(existingClient.touchpoints || [])];
+    await updateColdClient(existingClient.id, {
+      status: targetStatus,
+      touchpoints: updatedTouchpoints,
+      companyLogo: existingClient.companyLogo || lead.companyLogo,
+      city: existingClient.city || lead.city,
+      estimatedPotentialValue: existingClient.estimatedPotentialValue || lead.dealValue,
+      targetProgram: existingClient.targetProgram || lead.program,
+      notes: cleanReason
+        ? `${existingClient.notes ? existingClient.notes + "\n" : ""}[Returned from Pipeline]: ${cleanReason}`
+        : existingClient.notes,
+      updatedAt: timestampIso,
+    });
+
+    return {
+      ...existingClient,
+      status: targetStatus,
+      touchpoints: updatedTouchpoints,
+      updatedAt: timestampIso,
+    };
+  }
+
+  const created = await addColdClient({
+    companyName: lead.companyName,
+    companyLogo: lead.companyLogo,
+    contactName: lead.contactName,
+    designation: lead.designation,
+    email: lead.contactEmail || "",
+    phone: lead.contactPhone || "",
+    additionalContacts: lead.additionalContacts,
+    city: lead.city,
+    industry: lead.industry || "General B2B",
+    targetProgram: lead.program,
+    estimatedPotentialValue: lead.dealValue,
+    status: targetStatus,
+    channel: "other",
+    owner: lead.owner || author || "Sales Representative",
+    notes: cleanReason || lead.notes || "Returned from Pipeline Deals Lost",
+    convertedLeadId: lead.id,
+    lastContactDate: timestampIso.split("T")[0],
+    initialNote: returnTouchpoint.summary,
+  });
+
+  return created;
 }

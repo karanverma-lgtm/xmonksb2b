@@ -34,6 +34,8 @@ import confetti from "canvas-confetti";
 import { formatINR, formatClosureMonth } from "@/lib/formatters";
 import { getLeadSourceBadgeStyle } from "@/constants/leadSources";
 import { SpringButton, SpringCard } from "@/components/spring";
+import { getLeadActivitySummary, getSilenceBadgeClasses } from "@/lib/leadActivity";
+import { LeadHoverPreview } from "./LeadHoverPreview";
 
 interface KanbanBoardProps {
   leads: Lead[];
@@ -206,6 +208,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     const stageWeight = STAGES[lead.stage]?.weightage ?? lead.weightage;
                     const leadWeightedValue = lead.dealValue * (stageWeight / 100);
                     const latestLog = lead.journeyLogs?.[0];
+                    const activity = getLeadActivitySummary(lead);
+                    const silenceStyle = getSilenceBadgeClasses(activity.status);
 
                     return (
                       <SpringCard
@@ -213,33 +217,39 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         onClick={() => onSelectLead(lead)}
                         className="group relative bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:border-indigo-500/40 dark:hover:border-indigo-500/40 transition-colors cursor-pointer"
                       >
-                        {/* Top Industry & Tag */}
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                        {/* Top Industry, Last Spoken Pill & Tag */}
+                        <div className="flex items-center justify-between gap-1.5 mb-2">
                           <span
                             className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-100 dark:border-indigo-900/50 truncate min-w-0"
                             title={lead.industry}
                           >
                             {lead.industry}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-mono flex-shrink-0">
-                            ID: #{lead.id.slice(-4)}
+                          <span
+                            className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border flex-shrink-0 ${silenceStyle.pill}`}
+                            title={`Last activity: ${activity.lastSpokenFormatted}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${silenceStyle.dot}`} />
+                            <span>{activity.badgeLabel}</span>
                           </span>
                         </div>
 
-                        {/* Company & Contact */}
+                        {/* Company & Contact (with Rich Hover Clarity Card) */}
                         <div className="flex items-center justify-between space-x-2">
-                          <h5 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center space-x-2 min-w-0">
-                            {lead.companyLogo ? (
-                              <img
-                                src={lead.companyLogo}
-                                alt=""
-                                className="w-5 h-5 rounded-md object-cover flex-shrink-0 bg-slate-100 dark:bg-slate-800 shadow-xs"
-                              />
-                            ) : (
-                              <Building2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                            )}
-                            <span className="truncate">{lead.companyName}</span>
-                          </h5>
+                          <LeadHoverPreview lead={lead} className="min-w-0 flex-1">
+                            <h5 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center space-x-2 min-w-0">
+                              {lead.companyLogo ? (
+                                <img
+                                  src={lead.companyLogo}
+                                  alt=""
+                                  className="w-5 h-5 rounded-md object-cover flex-shrink-0 bg-slate-100 dark:bg-slate-800 shadow-xs"
+                                />
+                              ) : (
+                                <Building2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                              )}
+                              <span className="truncate">{lead.companyName}</span>
+                            </h5>
+                          </LeadHoverPreview>
                           {lead.city && (
                             <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-indigo-500 border border-indigo-500/10 flex-shrink-0">
                               <MapPin className="w-2.5 h-2.5" />

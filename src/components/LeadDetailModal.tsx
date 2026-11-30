@@ -44,6 +44,8 @@ import {
   Briefcase,
   Star,
   Copy,
+  XCircle,
+  RotateCcw,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 
@@ -158,6 +160,7 @@ interface LeadDetailModalProps {
     leadId: string,
     invoiceId: string
   ) => Promise<void> | void;
+  onReturnToOutreach?: (lead: Lead) => Promise<void>;
   readOnly?: boolean;
 }
 
@@ -193,6 +196,7 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
   onAddInvoice,
   onUpdateSingleInvoice,
   onDeleteInvoice,
+  onReturnToOutreach,
   readOnly = false,
 }) => {
   const isReadOnly = Boolean(readOnly || currentUser?.readOnly);
@@ -1689,12 +1693,55 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
               </div>
             </div>
 
+            {/* Archived in Deals Lost Banner */}
+            {lead.stage === "closed_lost" && (
+              <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center space-x-2 text-rose-800 dark:text-rose-200 text-xs font-semibold">
+                  <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <span>
+                    This deal is archived in <strong>Deals Lost</strong> (0% weightage) so history stays preserved instead of deleting.
+                  </span>
+                </div>
+                {!isReadOnly && (
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateStage(
+                          lead.id,
+                          "interest",
+                          "Restored from Deals Lost back to active pipeline."
+                        )
+                      }
+                      className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950 transition cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Restore to Pipeline</span>
+                    </button>
+                    {onReturnToOutreach && (
+                      <button
+                        type="button"
+                        onClick={() => onReturnToOutreach(lead)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white transition cursor-pointer"
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>Send to Client List</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Stepper Buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {PIPELINE_STAGES.map((stageKey) => {
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {STAGE_ORDER.map((stageKey) => {
                 const info = STAGES[stageKey];
+                const isLostStage = stageKey === "closed_lost";
                 const isActive = lead.stage === stageKey;
                 const isPassed =
+                  lead.stage !== "closed_lost" &&
+                  !isLostStage &&
                   STAGE_ORDER.indexOf(lead.stage) >= STAGE_ORDER.indexOf(stageKey);
 
                 return (
@@ -1705,15 +1752,25 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
                       isReadOnly ? "cursor-default" : "cursor-pointer"
                     } ${
                       isActive
-                        ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/30 font-bold scale-[1.02]"
+                        ? isLostStage
+                          ? "bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/30 font-bold scale-[1.02]"
+                          : "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-500/30 font-bold scale-[1.02]"
                         : isPassed
                         ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100"
+                        : isLostStage
+                        ? "bg-rose-50/70 dark:bg-rose-950/20 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-950/40"
                         : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100"
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-extrabold">
                       <span>{info.weightage}%</span>
-                      {isActive ? (
+                      {isLostStage ? (
+                        <XCircle
+                          className={`w-3.5 h-3.5 ${
+                            isActive ? "text-white" : "text-rose-500"
+                          }`}
+                        />
+                      ) : isActive ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                       ) : isPassed ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-indigo-500" />
@@ -1728,9 +1785,27 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
 
           {/* Prompt Box for Stage Change Notes */}
           {!isReadOnly && stageNotePrompt.show && (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-3">
-              <div className="flex items-center space-x-2 text-amber-800 dark:text-amber-300 font-bold text-sm">
-                <AlertCircle className="w-4 h-4 text-amber-600" />
+            <div
+              className={`p-4 rounded-2xl border space-y-3 ${
+                stageNotePrompt.targetStage === "closed_lost"
+                  ? "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60"
+                  : "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60"
+              }`}
+            >
+              <div
+                className={`flex items-center space-x-2 font-bold text-sm ${
+                  stageNotePrompt.targetStage === "closed_lost"
+                    ? "text-rose-800 dark:text-rose-300"
+                    : "text-amber-800 dark:text-amber-300"
+                }`}
+              >
+                <AlertCircle
+                  className={`w-4 h-4 ${
+                    stageNotePrompt.targetStage === "closed_lost"
+                      ? "text-rose-600"
+                      : "text-amber-600"
+                  }`}
+                />
                 <span>
                   Updating stage to {STAGES[stageNotePrompt.targetStage!].label} (
                   {STAGES[stageNotePrompt.targetStage!].weightage}% Weightage)
@@ -1743,8 +1818,16 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
                   setStageNotePrompt({ ...stageNotePrompt, noteText: e.target.value })
                 }
                 rows={2}
-                placeholder="Enter details about this stage transition..."
-                className="w-full p-2.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                placeholder={
+                  stageNotePrompt.targetStage === "closed_lost"
+                    ? "Add reason why client said No / feedback for future follow-up..."
+                    : "Enter details about this stage transition..."
+                }
+                className={`w-full p-2.5 bg-white dark:bg-slate-900 border rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 ${
+                  stageNotePrompt.targetStage === "closed_lost"
+                    ? "border-rose-300 dark:border-rose-700 focus:ring-rose-500"
+                    : "border-amber-300 dark:border-amber-700 focus:ring-amber-500"
+                }`}
               />
 
               <div className="flex justify-end space-x-2">
@@ -1758,9 +1841,15 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={confirmStageChange}
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow"
+                  className={`px-4 py-1.5 rounded-lg text-xs font-bold text-white shadow cursor-pointer ${
+                    stageNotePrompt.targetStage === "closed_lost"
+                      ? "bg-rose-600 hover:bg-rose-700"
+                      : "bg-amber-600 hover:bg-amber-700"
+                  }`}
                 >
-                  Confirm Stage & Save Log
+                  {stageNotePrompt.targetStage === "closed_lost"
+                    ? "Move to Deals Lost"
+                    : "Confirm Stage & Save Log"}
                 </button>
               </div>
             </div>
