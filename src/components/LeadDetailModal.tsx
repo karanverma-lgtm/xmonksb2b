@@ -53,6 +53,7 @@ import { formatINR, formatClosureMonth } from "@/lib/formatters";
 import { PRESET_PROGRAMS, getProgramBadgeStyle } from "@/constants/programs";
 import { LEAD_SOURCES, getLeadSourceBadgeStyle } from "@/constants/leadSources";
 import { SpringButton } from "@/components/spring";
+import { DealLostReasonModal } from "./DealLostReasonModal";
 import {
   ApproachNote,
   FinancialDocument,
@@ -208,6 +209,7 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
   const [editedProgram, setEditedProgram] = useState("");
   const [isCustomProgram, setIsCustomProgram] = useState(false);
   const [customProgramInput, setCustomProgramInput] = useState("");
+  const [isDealLostModalOpen, setIsDealLostModalOpen] = useState(false);
 
   // People / Contacts State (Multi-people support for client card)
   const [showContactPersonModal, setShowContactPersonModal] = useState(false);
@@ -263,6 +265,7 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
   useEffect(() => {
     setLocationInput(lead?.city || "");
     setIsEditingLocation(false);
+    setIsDealLostModalOpen(false);
   }, [lead?.city, lead?.id]);
 
   const handleSaveLocation = async (e: React.FormEvent) => {
@@ -587,6 +590,11 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
 
   const handleStageClick = (stageId: LeadStage) => {
     if (stageId === lead.stage) return;
+    if (stageId === "closed_lost") {
+      setStageNotePrompt({ show: false, noteText: "" });
+      setIsDealLostModalOpen(true);
+      return;
+    }
     setStageNotePrompt({
       show: true,
       targetStage: stageId,
@@ -3429,6 +3437,17 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
           </div>
         </div>
       )}
+
+      {/* Popup Modal for Moving Deal to Deal Lost */}
+      <DealLostReasonModal
+        isOpen={isDealLostModalOpen}
+        lead={lead}
+        onClose={() => setIsDealLostModalOpen(false)}
+        onConfirm={async (reason) => {
+          await onUpdateStage(lead.id, "closed_lost", reason);
+          setIsDealLostModalOpen(false);
+        }}
+      />
     </div>
   );
 };
