@@ -8,7 +8,6 @@ import {
   Award,
   CheckCircle2,
   Flag,
-  Calendar,
   Pencil,
   Check,
   X,
@@ -19,74 +18,29 @@ import {
   buildTargetDocId,
   subscribeToMonthlyTargets,
   saveMonthlyTarget,
+  getLocalMonthKey,
+  formatMonthLabel,
+  getLeadMonthKey,
 } from "@/lib/targetsService";
 
 interface DashboardStatsProps {
   leads: Lead[];
   currentUser?: UserAccount | null;
   selectedPartner?: string;
+  selectedMonth?: string;
   readOnly?: boolean;
-}
-
-/**
- * Returns local YYYY-MM string (e.g. "2026-12") without UTC midnight drift.
- */
-function getLocalMonthKey(offsetMonths: number = 0): string {
-  const now = new Date();
-  const d = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
-}
-
-function formatMonthLabel(monthKey: string): string {
-  if (monthKey === "all") return "All Time";
-  const parts = monthKey.split("-");
-  if (parts.length !== 2) return monthKey;
-  const year = parseInt(parts[0], 10);
-  const monthIdx = parseInt(parts[1], 10) - 1;
-  if (isNaN(year) || isNaN(monthIdx) || monthIdx < 0 || monthIdx > 11) {
-    return monthKey;
-  }
-  return new Date(year, monthIdx, 1).toLocaleDateString("en-US", {
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function getLeadMonthKey(lead: Lead): string {
-  if (lead.closureMonth && /^\d{4}-\d{2}/.test(lead.closureMonth)) {
-    return lead.closureMonth.slice(0, 7);
-  }
-  if (lead.stage === "closure" && Array.isArray(lead.journeyLogs)) {
-    const closureLog = lead.journeyLogs.find(
-      (j) => j.newStage === "closure" && j.timestamp && /^\d{4}-\d{2}/.test(j.timestamp)
-    );
-    if (closureLog) {
-      return closureLog.timestamp.slice(0, 7);
-    }
-  }
-  if (lead.expectedCloseDate && /^\d{4}-\d{2}/.test(lead.expectedCloseDate)) {
-    return lead.expectedCloseDate.slice(0, 7);
-  }
-  if (lead.updatedAt && /^\d{4}-\d{2}/.test(lead.updatedAt)) {
-    return lead.updatedAt.slice(0, 7);
-  }
-  return "";
 }
 
 export const DashboardStats: React.FC<DashboardStatsProps> = ({
   leads,
   currentUser,
   selectedPartner = "all",
+  selectedMonth,
   readOnly = false,
 }) => {
   const isReadOnly = Boolean(readOnly || currentUser?.readOnly);
   const currentMonthKey = useMemo(() => getLocalMonthKey(0), []);
-  const lastMonthKey = useMemo(() => getLocalMonthKey(-1), []);
-
-  // Default filter: Current Month
-  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const activeMonth = selectedMonth || currentMonthKey;
   const [targets, setTargets] = useState<Record<string, MonthlyTarget>>({});
 
   // Inline Editing State for Revenue Target & Deals Target
@@ -122,27 +76,14 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
     return "all";
   }, [selectedPartner, currentUser]);
 
-  // Collect available months from leads + always include Current Month & Last Month
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>([currentMonthKey, lastMonthKey]);
-    leads.forEach((l) => {
-      if (l.stage === "closed_lost") return;
-      const m = getLeadMonthKey(l);
-      if (m && /^\d{4}-\d{2}$/.test(m)) {
-        set.add(m);
-      }
-    });
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [leads, currentMonthKey, lastMonthKey]);
-
   // Scoped active leads matching the selected month
   const scopedLeads = useMemo(() => {
     return leads.filter((l) => {
       if (l.stage === "closed_lost") return false;
-      if (selectedMonth === "all") return true;
-      return getLeadMonthKey(l) === selectedMonth;
+      if (activeMonth === "all") return true;
+      return getLeadMonthKey(l) === activeMonth;
     });
-  }, [leads, selectedMonth]);
+  }, [leads, activeMonth]);
 
   const closedLeads = useMemo(
     () => scopedLeads.filter((l) => l.stage === "closure"),
@@ -164,7 +105,7 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
 
   const pipelineDealsGoal = scopedLeads.length;
 
-  const targetDocId = buildTargetDocId(targetScopeKey, selectedMonth);
+  const targetDocId = buildTargetDocId(targetScopeKey, activeMonth);
   const savedTarget = targets[targetDocId];
 
   const hasCustomRevenueTarget =
@@ -190,7 +131,7 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
   useEffect(() => {
     setIsEditingRevenueTarget(false);
     setIsEditingDealsTarget(false);
-  }, [selectedMonth, targetScopeKey]);
+  }, [activeMonth, targetScopeKey]);
 
   const handleSaveRevenueTarget = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,7 +142,7 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
     try {
       const saved = await saveMonthlyTarget(
         targetScopeKey,
-        selectedMonth,
+        activeMonth,
         { revenueTarget: parsed },
         currentUser?.name || "User"
       );
@@ -221,7 +162,7 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
     try {
       const saved = await saveMonthlyTarget(
         targetScopeKey,
-        selectedMonth,
+        activeMonth,
         { dealsTarget: parsed },
         currentUser?.name || "User"
       );
@@ -232,81 +173,10 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
     }
   };
 
-  const activePeriodLabel = formatMonthLabel(selectedMonth);
+  const activePeriodLabel = formatMonthLabel(activeMonth);
 
   return (
-    <div className="space-y-3 mb-6">
-      {/* Month Period Selector Strip (Defaults to Current Month) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-1">
-        <div className="flex items-center space-x-2">
-          <Calendar className="w-4 h-4 text-indigo-500 shrink-0" />
-          <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            Performance Overview
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-            {activePeriodLabel}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedMonth(currentMonthKey)}
-            className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
-              selectedMonth === currentMonthKey
-                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
-            }`}
-          >
-            Current Month
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedMonth(lastMonthKey)}
-            className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
-              selectedMonth === lastMonthKey
-                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
-            }`}
-          >
-            Last Month
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedMonth("all")}
-            className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
-              selectedMonth === "all"
-                ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
-            }`}
-          >
-            All Time
-          </button>
-
-          <select
-            value={selectedMonth === "all" ? "" : selectedMonth}
-            onChange={(e) => {
-              if (e.target.value) setSelectedMonth(e.target.value);
-            }}
-            className="px-2.5 py-1 rounded-full text-xs font-bold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
-            title="Select specific month"
-          >
-            {selectedMonth === "all" && (
-              <option value="" disabled>
-                Specific Month...
-              </option>
-            )}
-            {availableMonths.map((mKey) => (
-              <option key={mKey} value={mKey}>
-                {formatMonthLabel(mKey)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
+    <div className="mb-6">
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* 1. Revenue Done */}

@@ -78,6 +78,7 @@ import {
   returnLeadToOutreach,
 } from "@/lib/outreachService";
 import { getLeadActivitySummary, isLeadSilent, LeadSilenceStatus } from "@/lib/leadActivity";
+import { getLocalMonthKey, getLeadMonthKey } from "@/lib/targetsService";
 import { STAGES } from "@/constants/stages";
 import { LoginForm } from "@/components/LoginForm";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
@@ -174,7 +175,7 @@ const TAB_METADATA: Record<NavTab, { title: string; subtitle: string }> = {
   },
 };
 
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 export default function Home() {
   const isClient = useSyncExternalStore(
@@ -312,7 +313,7 @@ export default function Home() {
           return prefs.activeTab as NavTab;
         }
       }
-    } catch {}
+    } catch { }
     return "kanban";
   });
 
@@ -364,6 +365,9 @@ export default function Home() {
   };
 
   // Filter States (From Date, To Date, Weightage, Stage, Search, Client Partner, Lead Source, Program)
+  const currentMonthKey = useMemo(() => getLocalMonthKey(0), []);
+  const lastMonthKey = useMemo(() => getLocalMonthKey(-1), []);
+  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
   const [searchTerm, setSearchTerm] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -646,11 +650,14 @@ export default function Home() {
       return false;
     }
 
-    // 4. From Date filter (Compares ISO date string YYYY-MM-DD)
+    // 4. Month filter (Defaults to Current Month; "all" shows All Time)
+    if (selectedMonth && selectedMonth !== "all") {
+      if (getLeadMonthKey(lead) !== selectedMonth) return false;
+    }
+
+    // 5. From / To Date filter (kept if set in preferences)
     const leadDateStr = lead.updatedAt ? lead.updatedAt.slice(0, 10) : lead.createdAt.slice(0, 10);
     if (fromDate && leadDateStr < fromDate) return false;
-
-    // 5. To Date filter
     if (toDate && leadDateStr > toDate) return false;
 
     // 6. Client Partner filter (for Admin / Viewers to view specific individual's pipeline)
@@ -682,6 +689,7 @@ export default function Home() {
 
   // Reset all filters
   const handleResetFilters = () => {
+    setSelectedMonth(currentMonthKey);
     setSearchTerm("");
     setFromDate("");
     setToDate("");
@@ -713,6 +721,17 @@ export default function Home() {
     () => userScopedLeads.filter((l: Lead) => l.stage !== "closed_lost"),
     [userScopedLeads]
   );
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>([currentMonthKey, lastMonthKey]);
+    activePipelineLeads.forEach((l) => {
+      const m = getLeadMonthKey(l);
+      if (m && /^\d{4}-\d{2}$/.test(m)) {
+        set.add(m);
+      }
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [activePipelineLeads, currentMonthKey, lastMonthKey]);
 
   const activePipelineBaseCount = activePipelineLeads.length;
 
@@ -982,7 +1001,7 @@ export default function Home() {
     }
   };
 
-    const handleAttachFinancialDocuments = async (
+  const handleAttachFinancialDocuments = async (
     leadId: string,
     documents: FinancialDocument[]
   ) => {
@@ -1604,11 +1623,11 @@ export default function Home() {
           prev.map((c) =>
             c.id === f.id
               ? {
-                  ...c,
-                  nextFollowUpDate: "",
-                  nextFollowUpTime: "",
-                  lastContactDate: new Date().toISOString().split("T")[0],
-                }
+                ...c,
+                nextFollowUpDate: "",
+                nextFollowUpTime: "",
+                lastContactDate: new Date().toISOString().split("T")[0],
+              }
               : c
           )
         );
@@ -1620,9 +1639,9 @@ export default function Home() {
           prev.map((l) =>
             l.id === f.id
               ? {
-                  ...l,
-                  expectedCloseDate: "",
-                }
+                ...l,
+                expectedCloseDate: "",
+              }
               : l
           )
         );
@@ -1637,7 +1656,7 @@ export default function Home() {
           spread: 50,
           origin: { y: 0.25, x: 0.8 },
         });
-      } catch {}
+      } catch { }
     } catch (err) {
       console.error("Error marking followup as completed:", err);
     } finally {
@@ -1658,11 +1677,11 @@ export default function Home() {
         prev.map((c) =>
           todayIds.has(c.id)
             ? {
-                ...c,
-                nextFollowUpDate: "",
-                nextFollowUpTime: "",
-                lastContactDate: new Date().toISOString().split("T")[0],
-              }
+              ...c,
+              nextFollowUpDate: "",
+              nextFollowUpTime: "",
+              lastContactDate: new Date().toISOString().split("T")[0],
+            }
             : c
         )
       );
@@ -1670,9 +1689,9 @@ export default function Home() {
         prev.map((l) =>
           todayIds.has(l.id)
             ? {
-                ...l,
-                expectedCloseDate: "",
-              }
+              ...l,
+              expectedCloseDate: "",
+            }
             : l
         )
       );
@@ -1691,7 +1710,7 @@ export default function Home() {
           spread: 70,
           origin: { y: 0.3, x: 0.8 },
         });
-      } catch {}
+      } catch { }
     } catch (err) {
       console.error("Error completing all today followups:", err);
     } finally {
@@ -1717,7 +1736,7 @@ export default function Home() {
         spread: 70,
         origin: { y: 0.6 },
       });
-    } catch {}
+    } catch { }
 
     // 3. Show notification toast
     setDeliveryToast({
@@ -1800,13 +1819,12 @@ export default function Home() {
                     else if (overdueFollowups.length > 0) setFollowupFilterTab("overdue");
                     else setFollowupFilterTab("all");
                   }}
-                  className={`hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border shadow-xs ${
-                    dueTodayFollowups.length > 0
+                  className={`hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border shadow-xs ${dueTodayFollowups.length > 0
                       ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 animate-pulse ring-2 ring-amber-400/20"
                       : overdueFollowups.length > 0
-                      ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300 ring-2 ring-rose-400/20"
-                      : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
-                  }`}
+                        ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-300 ring-2 ring-rose-400/20"
+                        : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+                    }`}
                   title="Click to view follow-up schedule & reminders"
                 >
                   <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -1814,8 +1832,8 @@ export default function Home() {
                     {dueTodayFollowups.length > 0
                       ? `${dueTodayFollowups.length} Due Today`
                       : overdueFollowups.length > 0
-                      ? `${overdueFollowups.length} Overdue`
-                      : `${upcomingFollowupsOnly.length} Upcoming`}
+                        ? `${overdueFollowups.length} Overdue`
+                        : `${upcomingFollowupsOnly.length} Upcoming`}
                   </span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-white/70 dark:bg-slate-900/70 font-black">
                     Follow-ups
@@ -1828,11 +1846,10 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setIsNotificationCenterOpen(!isNotificationCenterOpen)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    totalNotificationsCount > 0
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${totalNotificationsCount > 0
                       ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 ring-2 ring-amber-400/20"
                       : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  }`}
+                    }`}
                   title="Notifications & Upcoming Follow-up Reminders"
                 >
                   <Bell className={`w-3.5 h-3.5 ${totalNotificationsCount > 0 ? "text-amber-600 dark:text-amber-400 animate-bounce" : ""}`} />
@@ -1876,11 +1893,10 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setNotificationCenterTab("followups")}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          notificationCenterTab === "followups"
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${notificationCenterTab === "followups"
                             ? "bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                        }`}
+                          }`}
                       >
                         <Clock className="w-3.5 h-3.5" />
                         <span>Follow-ups</span>
@@ -1898,11 +1914,10 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setNotificationCenterTab("directives")}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          notificationCenterTab === "directives"
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${notificationCenterTab === "directives"
                             ? "bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-xs"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                        }`}
+                          }`}
                       >
                         <ShieldAlert className="w-3.5 h-3.5" />
                         <span>Directives</span>
@@ -1916,11 +1931,10 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setNotificationCenterTab("history")}
-                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          notificationCenterTab === "history"
+                        className={`flex-1 py-1.5 px-2.5 rounded-lg font-bold text-[11px] transition-all flex items-center justify-center gap-1.5 cursor-pointer ${notificationCenterTab === "history"
                             ? "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 shadow-xs"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                        }`}
+                          }`}
                       >
                         <History className="w-3.5 h-3.5" />
                         <span>History</span>
@@ -1939,44 +1953,40 @@ export default function Home() {
                             <button
                               type="button"
                               onClick={() => setFollowupFilterTab("all")}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
-                                followupFilterTab === "all"
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${followupFilterTab === "all"
                                   ? "bg-indigo-600 text-white"
                                   : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                              }`}
+                                }`}
                             >
                               All ({followupReminders.length})
                             </button>
                             <button
                               type="button"
                               onClick={() => setFollowupFilterTab("today")}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
-                                followupFilterTab === "today"
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${followupFilterTab === "today"
                                   ? "bg-amber-500 text-white"
                                   : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800"
-                              }`}
+                                }`}
                             >
                               Today ({dueTodayFollowups.length})
                             </button>
                             <button
                               type="button"
                               onClick={() => setFollowupFilterTab("overdue")}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
-                                followupFilterTab === "overdue"
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${followupFilterTab === "overdue"
                                   ? "bg-rose-500 text-white"
                                   : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800"
-                              }`}
+                                }`}
                             >
                               Overdue ({overdueFollowups.length})
                             </button>
                             <button
                               type="button"
                               onClick={() => setFollowupFilterTab("upcoming")}
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
-                                followupFilterTab === "upcoming"
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${followupFilterTab === "upcoming"
                                   ? "bg-blue-600 text-white"
                                   : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                              }`}
+                                }`}
                             >
                               Upcoming ({upcomingFollowupsOnly.length})
                             </button>
@@ -2030,13 +2040,12 @@ export default function Home() {
                             displayedFollowups.map((f) => (
                               <div
                                 key={`${f.sourceType}-${f.id}`}
-                                className={`p-3 rounded-2xl border text-xs space-y-2 transition ${
-                                  f.urgency === "overdue"
+                                className={`p-3 rounded-2xl border text-xs space-y-2 transition ${f.urgency === "overdue"
                                     ? "border-rose-300 dark:border-rose-800/80 bg-rose-50/60 dark:bg-rose-950/20"
                                     : f.urgency === "due_today"
-                                    ? "border-amber-300 dark:border-amber-700/80 bg-amber-50/70 dark:bg-amber-950/30"
-                                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
-                                }`}
+                                      ? "border-amber-300 dark:border-amber-700/80 bg-amber-50/70 dark:bg-amber-950/30"
+                                      : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+                                  }`}
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="flex items-center space-x-2">
@@ -2064,13 +2073,12 @@ export default function Home() {
 
                                   {/* Urgency Badge */}
                                   <span
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${
-                                      f.urgency === "overdue"
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${f.urgency === "overdue"
                                         ? "bg-rose-500 text-white"
                                         : f.urgency === "due_today"
-                                        ? "bg-amber-500 text-white"
-                                        : "bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300"
-                                    }`}
+                                          ? "bg-amber-500 text-white"
+                                          : "bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300"
+                                      }`}
                                   >
                                     {f.urgencyLabel}
                                   </span>
@@ -2155,248 +2163,74 @@ export default function Home() {
                       </div>
                     )}
 
-                  {/* Tab 2: Admin Directives */}
-                  {notificationCenterTab === "directives" && (
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-[11px] px-1 text-slate-500">
-                        <span>{unreadAdminDirectives.length} unread directive(s)</span>
-                        {unreadAdminDirectives.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              for (const d of unreadAdminDirectives) {
-                                await handleMarkOutreachAdminCommentRead(d.clientId, d.comment.id);
-                              }
-                            }}
-                            className="text-[10px] text-amber-600 hover:text-amber-700 dark:text-amber-400 font-bold cursor-pointer underline"
-                          >
-                            Mark all as read
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                        {unreadAdminDirectives.length === 0 ? (
-                          <div className="py-8 text-center text-xs text-slate-400 space-y-1">
-                            <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500" />
-                            <p className="font-bold text-slate-700 dark:text-slate-200">All caught up!</p>
-                            <p className="text-[11px] text-slate-400">
-                              No unread leadership directives pending your review.
-                            </p>
+                    {/* Tab 2: Admin Directives */}
+                    {notificationCenterTab === "directives" && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-[11px] px-1 text-slate-500">
+                          <span>{unreadAdminDirectives.length} unread directive(s)</span>
+                          {unreadAdminDirectives.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => setNotificationCenterTab("history")}
-                              className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                              onClick={async () => {
+                                for (const d of unreadAdminDirectives) {
+                                  await handleMarkOutreachAdminCommentRead(d.clientId, d.comment.id);
+                                }
+                              }}
+                              className="text-[10px] text-amber-600 hover:text-amber-700 dark:text-amber-400 font-bold cursor-pointer underline"
                             >
-                              <History className="w-3 h-3" /> View past notifications & replies
+                              Mark all as read
                             </button>
-                          </div>
-                        ) : (
-                          unreadAdminDirectives.map((d) => (
-                            <div
-                              key={d.comment.id}
-                              className="p-3 rounded-2xl border border-amber-300 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/30 text-xs space-y-2 hover:border-amber-400 transition"
-                            >
-                              <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                                <span className="truncate max-w-[220px] text-amber-950 dark:text-amber-100 font-extrabold">
-                                  {d.client.companyName}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-normal">
-                                  {new Date(d.comment.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed italic bg-white/70 dark:bg-slate-900/60 p-2 rounded-xl border border-amber-200/50 dark:border-amber-900/40">
-                                "{d.comment.comment}"
+                          )}
+                        </div>
+
+                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                          {unreadAdminDirectives.length === 0 ? (
+                            <div className="py-8 text-center text-xs text-slate-400 space-y-1">
+                              <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500" />
+                              <p className="font-bold text-slate-700 dark:text-slate-200">All caught up!</p>
+                              <p className="text-[11px] text-slate-400">
+                                No unread leadership directives pending your review.
                               </p>
-
-                              {/* Previous Replies if any */}
-                              {Array.isArray(d.comment.replies) && d.comment.replies.length > 0 && (
-                                <div className="space-y-1 pl-2 border-l-2 border-indigo-400">
-                                  {d.comment.replies.map((rp) => (
-                                    <div key={rp.id} className="text-[10px] text-slate-600 dark:text-slate-300">
-                                      <strong className="text-indigo-600 dark:text-indigo-400">{rp.author}:</strong> {rp.reply}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              <div className="flex items-center justify-between pt-1 border-t border-amber-200/40 dark:border-amber-800/40">
-                                <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
-                                  From: {d.comment.author}
-                                </span>
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setActiveInlineReplyId(activeInlineReplyId === d.comment.id ? null : d.comment.id);
-                                      setInlineReplyText("");
-                                    }}
-                                    className="px-2 py-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 rounded-lg border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Reply className="w-2.5 h-2.5" />
-                                    <span>Reply</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      await handleMarkOutreachAdminCommentRead(d.clientId, d.comment.id);
-                                    }}
-                                    className="px-2 py-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                                  >
-                                    Mark Read
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedOutreachClientId(d.clientId);
-                                      handleTabChange("outreach");
-                                      setIsNotificationCenterOpen(false);
-                                    }}
-                                    className="px-2 py-1 text-[10px] font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer"
-                                  >
-                                    View Lead
-                                  </button>
-                                </div>
-                              </div>
-
-                              {/* Inline Reply Input */}
-                              {activeInlineReplyId === d.comment.id && (
-                                <div className="pt-2 border-t border-amber-200 dark:border-amber-800/60 space-y-1.5 animate-in fade-in">
-                                  <textarea
-                                    rows={2}
-                                    value={inlineReplyText}
-                                    onChange={(e) => setInlineReplyText(e.target.value)}
-                                    placeholder={`Reply to ${d.comment.author}...`}
-                                    className="w-full p-2 text-xs rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none placeholder:text-slate-400"
-                                  />
-                                  <div className="flex items-center justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => setActiveInlineReplyId(null)}
-                                      className="px-2 py-1 text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                                    >
-                                      Cancel
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
-                                      onClick={async () => {
-                                        try {
-                                          setIsSubmittingInlineReply(true);
-                                          await handleReplyToAdminComment(d.clientId, d.comment.id, inlineReplyText.trim());
-                                          setInlineReplyText("");
-                                          setActiveInlineReplyId(null);
-                                        } catch (e) {
-                                          console.error(e);
-                                        } finally {
-                                          setIsSubmittingInlineReply(false);
-                                        }
-                                      }}
-                                      className="px-2.5 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <SendHorizontal className="w-2.5 h-2.5" />
-                                      <span>{isSubmittingInlineReply ? "Sending..." : "Send Reply"}</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => setNotificationCenterTab("history")}
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                              >
+                                <History className="w-3 h-3" /> View past notifications & replies
+                              </button>
                             </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tab 2: Notification History & Replies */}
-                  {notificationCenterTab === "history" && (
-                    <div className="space-y-2.5">
-                      {/* Search in History */}
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-                        <input
-                          type="text"
-                          value={notificationHistorySearch}
-                          onChange={(e) => setNotificationHistorySearch(e.target.value)}
-                          placeholder="Search notifications history or replies..."
-                          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                        />
-                      </div>
-
-                      <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                        {filteredHistoryDirectives.length === 0 ? (
-                          <div className="py-8 text-center text-xs text-slate-400">
-                            <History className="w-7 h-7 mx-auto text-slate-400 mb-1" />
-                            <p className="font-semibold text-slate-600 dark:text-slate-300">No notifications found</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              {notificationHistorySearch ? "No matches for your search." : "No past directives logged yet."}
-                            </p>
-                          </div>
-                        ) : (
-                          filteredHistoryDirectives.map((d) => {
-                            const hasReplies = Array.isArray(d.comment.replies) && d.comment.replies.length > 0;
-                            return (
+                          ) : (
+                            unreadAdminDirectives.map((d) => (
                               <div
                                 key={d.comment.id}
-                                className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs space-y-2 shadow-2xs"
+                                className="p-3 rounded-2xl border border-amber-300 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/30 text-xs space-y-2 hover:border-amber-400 transition"
                               >
                                 <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                                  <div className="flex items-center gap-1.5 truncate max-w-[240px]">
-                                    <span className="truncate font-extrabold text-slate-900 dark:text-slate-100">
-                                      {d.client.companyName}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    {hasReplies ? (
-                                      <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                        Replied ({d.comment.replies!.length})
-                                      </span>
-                                    ) : d.comment.readByOwner ? (
-                                      <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-0.5">
-                                        <Check className="w-2.5 h-2.5" /> Read
-                                      </span>
-                                    ) : (
-                                      <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                        Unread
-                                      </span>
-                                    )}
-                                  </div>
+                                  <span className="truncate max-w-[220px] text-amber-950 dark:text-amber-100 font-extrabold">
+                                    {d.client.companyName}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 font-normal">
+                                    {new Date(d.comment.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                                  </span>
                                 </div>
-
-                                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-100 dark:border-slate-800 text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed">
+                                <p className="text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed italic bg-white/70 dark:bg-slate-900/60 p-2 rounded-xl border border-amber-200/50 dark:border-amber-900/40">
                                   "{d.comment.comment}"
-                                </div>
+                                </p>
 
-                                {/* Threaded Replies in History */}
-                                {hasReplies && (
-                                  <div className="space-y-1.5 pl-2.5 border-l-2 border-indigo-400">
-                                    <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 flex items-center gap-1">
-                                      <CornerDownRight className="w-3 h-3 text-indigo-500" />
-                                      <span>Replies</span>
-                                    </div>
-                                    {d.comment.replies!.map((rp) => (
-                                      <div
-                                        key={rp.id}
-                                        className="bg-indigo-50/50 dark:bg-indigo-950/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-900/40 text-[10px] space-y-0.5"
-                                      >
-                                        <div className="flex items-center justify-between text-[9px]">
-                                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                                            {rp.author} <span className="font-normal text-slate-400">({rp.authorRole || "User"})</span>
-                                          </span>
-                                          <span className="text-slate-400 font-mono">
-                                            {new Date(rp.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " " + new Date(rp.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
-                                          </span>
-                                        </div>
-                                        <p className="text-slate-700 dark:text-slate-300 text-[11px]">
-                                          {rp.reply}
-                                        </p>
+                                {/* Previous Replies if any */}
+                                {Array.isArray(d.comment.replies) && d.comment.replies.length > 0 && (
+                                  <div className="space-y-1 pl-2 border-l-2 border-indigo-400">
+                                    {d.comment.replies.map((rp) => (
+                                      <div key={rp.id} className="text-[10px] text-slate-600 dark:text-slate-300">
+                                        <strong className="text-indigo-600 dark:text-indigo-400">{rp.author}:</strong> {rp.reply}
                                       </div>
                                     ))}
                                   </div>
                                 )}
 
-                                <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px]">
-                                  <span className="text-slate-400">
-                                    From {d.comment.author} • {new Date(d.comment.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                <div className="flex items-center justify-between pt-1 border-t border-amber-200/40 dark:border-amber-800/40">
+                                  <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
+                                    From: {d.comment.author}
                                   </span>
                                   <div className="flex items-center gap-1.5">
                                     <button
@@ -2405,10 +2239,19 @@ export default function Home() {
                                         setActiveInlineReplyId(activeInlineReplyId === d.comment.id ? null : d.comment.id);
                                         setInlineReplyText("");
                                       }}
-                                      className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-md border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1 cursor-pointer"
+                                      className="px-2 py-1 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 rounded-lg border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1 cursor-pointer"
                                     >
                                       <Reply className="w-2.5 h-2.5" />
                                       <span>Reply</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await handleMarkOutreachAdminCommentRead(d.clientId, d.comment.id);
+                                      }}
+                                      className="px-2 py-1 text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                                    >
+                                      Mark Read
                                     </button>
                                     <button
                                       type="button"
@@ -2417,22 +2260,22 @@ export default function Home() {
                                         handleTabChange("outreach");
                                         setIsNotificationCenterOpen(false);
                                       }}
-                                      className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md cursor-pointer"
+                                      className="px-2 py-1 text-[10px] font-bold bg-blue-600 hover:bg-blue-700 text-white rounded-lg cursor-pointer"
                                     >
                                       View Lead
                                     </button>
                                   </div>
                                 </div>
 
-                                {/* Inline reply inside history */}
+                                {/* Inline Reply Input */}
                                 {activeInlineReplyId === d.comment.id && (
-                                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 animate-in fade-in">
+                                  <div className="pt-2 border-t border-amber-200 dark:border-amber-800/60 space-y-1.5 animate-in fade-in">
                                     <textarea
                                       rows={2}
                                       value={inlineReplyText}
                                       onChange={(e) => setInlineReplyText(e.target.value)}
-                                      placeholder={`Write a reply to ${d.comment.author}...`}
-                                      className="w-full p-2 text-xs rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                                      placeholder={`Reply to ${d.comment.author}...`}
+                                      className="w-full p-2 text-xs rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none placeholder:text-slate-400"
                                     />
                                     <div className="flex items-center justify-end gap-1.5">
                                       <button
@@ -2466,572 +2309,735 @@ export default function Home() {
                                   </div>
                                 )}
                               </div>
-                            );
-                          })
-                        )}
+                            ))
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+
+                    {/* Tab 2: Notification History & Replies */}
+                    {notificationCenterTab === "history" && (
+                      <div className="space-y-2.5">
+                        {/* Search in History */}
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                          <input
+                            type="text"
+                            value={notificationHistorySearch}
+                            onChange={(e) => setNotificationHistorySearch(e.target.value)}
+                            placeholder="Search notifications history or replies..."
+                            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </div>
+
+                        <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                          {filteredHistoryDirectives.length === 0 ? (
+                            <div className="py-8 text-center text-xs text-slate-400">
+                              <History className="w-7 h-7 mx-auto text-slate-400 mb-1" />
+                              <p className="font-semibold text-slate-600 dark:text-slate-300">No notifications found</p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {notificationHistorySearch ? "No matches for your search." : "No past directives logged yet."}
+                              </p>
+                            </div>
+                          ) : (
+                            filteredHistoryDirectives.map((d) => {
+                              const hasReplies = Array.isArray(d.comment.replies) && d.comment.replies.length > 0;
+                              return (
+                                <div
+                                  key={d.comment.id}
+                                  className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs space-y-2 shadow-2xs"
+                                >
+                                  <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
+                                    <div className="flex items-center gap-1.5 truncate max-w-[240px]">
+                                      <span className="truncate font-extrabold text-slate-900 dark:text-slate-100">
+                                        {d.client.companyName}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {hasReplies ? (
+                                        <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                          Replied ({d.comment.replies!.length})
+                                        </span>
+                                      ) : d.comment.readByOwner ? (
+                                        <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-0.5">
+                                          <Check className="w-2.5 h-2.5" /> Read
+                                        </span>
+                                      ) : (
+                                        <span className="px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                          Unread
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-100 dark:border-slate-800 text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed">
+                                    "{d.comment.comment}"
+                                  </div>
+
+                                  {/* Threaded Replies in History */}
+                                  {hasReplies && (
+                                    <div className="space-y-1.5 pl-2.5 border-l-2 border-indigo-400">
+                                      <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-400 flex items-center gap-1">
+                                        <CornerDownRight className="w-3 h-3 text-indigo-500" />
+                                        <span>Replies</span>
+                                      </div>
+                                      {d.comment.replies!.map((rp) => (
+                                        <div
+                                          key={rp.id}
+                                          className="bg-indigo-50/50 dark:bg-indigo-950/30 p-2 rounded-lg border border-indigo-100 dark:border-indigo-900/40 text-[10px] space-y-0.5"
+                                        >
+                                          <div className="flex items-center justify-between text-[9px]">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                                              {rp.author} <span className="font-normal text-slate-400">({rp.authorRole || "User"})</span>
+                                            </span>
+                                            <span className="text-slate-400 font-mono">
+                                              {new Date(rp.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " " + new Date(rp.createdAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
+                                            </span>
+                                          </div>
+                                          <p className="text-slate-700 dark:text-slate-300 text-[11px]">
+                                            {rp.reply}
+                                          </p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800 text-[10px]">
+                                    <span className="text-slate-400">
+                                      From {d.comment.author} • {new Date(d.comment.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setActiveInlineReplyId(activeInlineReplyId === d.comment.id ? null : d.comment.id);
+                                          setInlineReplyText("");
+                                        }}
+                                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-md border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Reply className="w-2.5 h-2.5" />
+                                        <span>Reply</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedOutreachClientId(d.clientId);
+                                          handleTabChange("outreach");
+                                          setIsNotificationCenterOpen(false);
+                                        }}
+                                        className="px-2 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md cursor-pointer"
+                                      >
+                                        View Lead
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Inline reply inside history */}
+                                  {activeInlineReplyId === d.comment.id && (
+                                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 animate-in fade-in">
+                                      <textarea
+                                        rows={2}
+                                        value={inlineReplyText}
+                                        onChange={(e) => setInlineReplyText(e.target.value)}
+                                        placeholder={`Write a reply to ${d.comment.author}...`}
+                                        className="w-full p-2 text-xs rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                                      />
+                                      <div className="flex items-center justify-end gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setActiveInlineReplyId(null)}
+                                          className="px-2 py-1 text-[10px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                        >
+                                          Cancel
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
+                                          onClick={async () => {
+                                            try {
+                                              setIsSubmittingInlineReply(true);
+                                              await handleReplyToAdminComment(d.clientId, d.comment.id, inlineReplyText.trim());
+                                              setInlineReplyText("");
+                                              setActiveInlineReplyId(null);
+                                            } catch (e) {
+                                              console.error(e);
+                                            } finally {
+                                              setIsSubmittingInlineReply(false);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <SendHorizontal className="w-2.5 h-2.5" />
+                                          <span>{isSubmittingInlineReply ? "Sending..." : "Send Reply"}</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* KPI Dashboard Summary Bar & Filter Bar for Lead Management tabs */}
+          {!isRestrictedToDelivery && isTabPermitted(activeTab) && (activeTab === "kanban" || activeTab === "table" || activeTab === "analytics") && (
+            <>
+              <DashboardStats
+                leads={filteredLeads}
+                currentUser={currentUser}
+                selectedPartner={selectedPartner}
+                selectedMonth={selectedMonth}
+                readOnly={isReadOnly}
+              />
+              <FilterBar
+                searchTerm={searchTerm}
+                setSearchTerm={handleSearchChange}
+                selectedMonth={selectedMonth}
+                setSelectedMonth={setSelectedMonth}
+                availableMonths={availableMonths}
+                currentMonthKey={currentMonthKey}
+                lastMonthKey={lastMonthKey}
+                selectedStage={selectedStage}
+                setSelectedStage={handleStageChange}
+                selectedPartner={selectedPartner}
+                setSelectedPartner={handlePartnerChange}
+                selectedLeadSource={selectedLeadSource}
+                setSelectedLeadSource={handleLeadSourceChange}
+                selectedProgram={selectedProgram}
+                setSelectedProgram={handleProgramChange}
+                isAdmin={isAdmin || isReadOnly}
+                onResetFilters={handleResetFilters}
+                filteredCount={filteredLeads.length}
+                totalCount={
+                  selectedStage === "closed_lost" ? userScopedLeads.length : activePipelineBaseCount
+                }
+                dealsLostCount={dealsLostLeads.length}
+                onOpenDealsLost={() => setShowDealsLostModal(true)}
+                activityCounts={activityCounts}
+                onOpenActivityTracker={(status = "all") => {
+                  setActivityTrackerInitialStatus(status);
+                  setShowActivityTrackerModal(true);
+                }}
+                inactivityFilter={inactivityFilter}
+                setInactivityFilter={setInactivityFilter}
+                silentCount={silentLeadsCount}
+                sortBySilence={sortBySilence}
+                setSortBySilence={setSortBySilence}
+              />
+            </>
+          )}
+
+          {/* Tab Views */}
+          {!isRestrictedToDelivery && isTabPermitted("kanban") && activeTab === "kanban" && (
+            <KanbanBoard
+              leads={displayedPipelineLeads}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+              onUpdateStage={isReadOnly ? () => { } : handleUpdateStage}
+              onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
+              onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
+              onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
+              onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
+              readOnly={isReadOnly}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("table") && activeTab === "table" && (
+            <LeadTable
+              leads={displayedPipelineLeads}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+              onUpdateStage={isReadOnly ? () => { } : handleUpdateStage}
+              onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
+              onUpdateProgram={isReadOnly ? undefined : handleUpdateProgram}
+              onUpdateLeadSource={isReadOnly ? undefined : handleUpdateLeadSource}
+              isAdmin={isAdmin}
+              onExportLeads={canExport ? handleExportLeads : undefined}
+              onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
+              onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
+              externalSortBySilence={sortBySilence}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("outreach") && activeTab === "outreach" && (
+            <OutreachTab
+              coldClients={userScopedColdClients}
+              onAddColdClient={handleAddColdClient}
+              onBulkAddColdClients={handleBulkAddColdClients}
+              onUpdateColdClient={handleUpdateColdClient}
+              onBulkUpdateColdClients={handleBulkUpdateColdClients}
+              onBulkDeleteColdClients={handleBulkDeleteColdClients}
+              onLogTouchpoint={handleLogOutreachTouchpoint}
+              onConvertToLead={handleConvertToLead}
+              onDeleteColdClient={handleDeleteColdClient}
+              currentUser={currentUser}
+              onNavigateToEmailTab={(email, name, company) => {
+                setEmailTabPrefill({ email, name, company });
+                setEmailTabBulkPrefill(null);
+                handleTabChange("email");
+              }}
+              onNavigateToBulkEmailTab={(recipients) => {
+                setEmailTabBulkPrefill(recipients);
+                setEmailTabPrefill(null);
+                handleTabChange("email");
+              }}
+              onFilteredCountChange={setOutreachFilteredCount}
+              onAddAdminComment={handleAddOutreachAdminComment}
+              onMarkAdminCommentRead={handleMarkOutreachAdminCommentRead}
+              onReplyToAdminComment={handleReplyToAdminComment}
+              selectedClientId={selectedOutreachClientId}
+              onSelectClientId={setSelectedOutreachClientId}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("touchpoints") && activeTab === "touchpoints" && (
+            <TouchpointHistoryTab
+              coldClients={userScopedColdClients}
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              onUpdateColdClient={handleUpdateColdClient}
+              onLogTouchpoint={handleLogOutreachTouchpoint}
+              onConvertToLead={handleConvertToLead}
+              onDeleteColdClient={handleDeleteColdClient}
+              onNavigateToTab={handleTabChange}
+              onSelectOutreachClient={(clientId) => {
+                setSelectedOutreachClientId(clientId);
+                handleTabChange("outreach");
+              }}
+              onAddAdminComment={handleAddOutreachAdminComment}
+              onMarkAdminCommentRead={handleMarkOutreachAdminCommentRead}
+              onReplyToAdminComment={handleReplyToAdminComment}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("analytics") && activeTab === "analytics" && (
+            <AnalyticsCharts
+              leads={filteredLeads}
+              currentUser={currentUser}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("forecast") && activeTab === "forecast" && (
+            <ForecastTab
+              leads={leads}
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              readOnly={isReadOnly}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+              onNavigateToTab={handleTabChange}
+              onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
+              onAddInvoice={isReadOnly ? undefined : handleAddLeadInvoice}
+              onUpdateSingleInvoice={isReadOnly ? undefined : handleUpdateLeadSingleInvoice}
+              onDeleteInvoice={isReadOnly ? undefined : handleDeleteLeadInvoice}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("email") && activeTab === "email" && (
+            <EmailCampaignTab
+              leads={userScopedLeads}
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              initialRecipient={emailTabPrefill}
+              initialBulkRecipients={emailTabBulkPrefill}
+              initialAttachments={emailTabAttachmentsPrefill}
+              onNavigateToDeveloper={isAdmin ? () => handleTabChange("developer") : undefined}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("library") && activeTab === "library" && (
+            <LibraryTab
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              onNavigateToEmailWithAttachments={(attachments) => {
+                setEmailTabAttachmentsPrefill(attachments);
+                setEmailTabPrefill(null);
+                setEmailTabBulkPrefill(null);
+                handleTabChange("email");
+              }}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("templates") && activeTab === "templates" && (
+            <TemplatesTab
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("prospector") && activeTab === "prospector" && (
+            <ProspectorTab
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              onNavigateToTab={handleTabChange}
+              onCreateLead={handleCreateLead}
+              onAddColdClient={handleAddColdClient}
+            />
+          )}
+
+          {isTabPermitted("delivery") && activeTab === "delivery" && (
+            <DeliveryTab
+              leads={userScopedLeads}
+              allLeads={leads}
+              currentUser={currentUser}
+              isAdmin={isAdmin}
+              readOnly={isReadOnly}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+            />
+          )}
+
+          {!isRestrictedToDelivery && isTabPermitted("developer") && activeTab === "developer" && isAdmin && (
+            <DeveloperTab onOpenChangePassword={() => setIsChangePasswordModalOpen(true)} />
+          )}
+        </main>
+
+        {/* Floating Notification Toast when Closure Card is sent to Delivery */}
+        {deliveryToast?.show && (
+          <div className="fixed bottom-6 right-6 z-50 p-4 bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-indigo-500/40 backdrop-blur-md flex items-center space-x-4 animate-slideUp">
+            <div className="p-3 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30">
+              <Truck className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="text-sm font-black flex items-center space-x-1.5 text-white">
+                <span>Sent to Delivery</span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              </h4>
+              <p className="text-xs text-slate-300 mt-0.5">
+                <span className="font-bold text-indigo-300">{deliveryToast.companyName}</span> is now active in Delivery to configure Tenure & track milestones.
+              </p>
+            </div>
+            <div className="flex items-center space-x-2 pl-3 border-l border-slate-800">
+              <button
+                onClick={() => {
+                  setDeliveryToast(null);
+                  handleTabChange("delivery");
+                }}
+                className="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-black rounded-xl transition shadow-md flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Go to Delivery</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setDeliveryToast(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Real-time Floating Directive Screen Notification for Lead Owner */}
+        {activeFloatingDirective && (
+          <div
+            className={`fixed ${deliveryToast?.show ? "bottom-32" : "bottom-6"
+              } right-6 z-50 max-w-md w-full p-4 bg-slate-900/95 dark:bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-amber-500/50 backdrop-blur-md flex items-start space-x-3.5 animate-slideUp`}
+          >
+            <div className="p-2.5 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/30 shrink-0 mt-0.5">
+              <ShieldAlert className="w-5 h-5 text-amber-400 animate-pulse" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                  Admin Directive • Outreach
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  {new Date(activeFloatingDirective.comment.createdAt).toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: true,
+                  })}
+                </span>
+              </div>
+              <h4 className="text-sm font-bold text-white truncate mt-0.5">
+                {activeFloatingDirective.client.companyName}
+              </h4>
+              <p className="text-xs text-slate-300 mt-1 line-clamp-2 italic leading-snug">
+                "{activeFloatingDirective.comment.comment}"
+              </p>
+              <div className="text-[11px] text-slate-400 mt-1">
+                By <span className="font-semibold text-slate-200">{activeFloatingDirective.comment.author}</span>
+              </div>
+
+              <div className="flex items-center space-x-2 mt-3 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOutreachClientId(activeFloatingDirective.clientId);
+                    handleTabChange("outreach");
+                    setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
+                  }}
+                  className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
+                >
+                  <span>View Lead</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveInlineReplyId(
+                      activeInlineReplyId === activeFloatingDirective.comment.id ? null : activeFloatingDirective.comment.id
+                    );
+                    setInlineReplyText("");
+                  }}
+                  className="px-2.5 py-1.5 text-xs font-bold bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 rounded-xl transition border border-indigo-500/30 flex items-center gap-1 cursor-pointer"
+                >
+                  <Reply className="w-3 h-3" />
+                  <span>Reply</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleMarkOutreachAdminCommentRead(
+                      activeFloatingDirective.clientId,
+                      activeFloatingDirective.comment.id
+                    );
+                  }}
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Mark Read
+                </button>
+              </div>
+
+              {/* Quick Inline Reply on Floating Toast */}
+              {activeInlineReplyId === activeFloatingDirective.comment.id && (
+                <div className="mt-2.5 pt-2 border-t border-slate-800 space-y-1.5 animate-in fade-in">
+                  <textarea
+                    rows={2}
+                    value={inlineReplyText}
+                    onChange={(e) => setInlineReplyText(e.target.value)}
+                    placeholder={`Reply to ${activeFloatingDirective.comment.author}...`}
+                    className="w-full p-2 text-xs rounded-xl border border-indigo-500/40 bg-slate-900 text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none placeholder:text-slate-500"
+                  />
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveInlineReplyId(null)}
+                      className="px-2 py-1 text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
+                      onClick={async () => {
+                        try {
+                          setIsSubmittingInlineReply(true);
+                          await handleReplyToAdminComment(
+                            activeFloatingDirective.clientId,
+                            activeFloatingDirective.comment.id,
+                            inlineReplyText.trim()
+                          );
+                          setInlineReplyText("");
+                          setActiveInlineReplyId(null);
+                          setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
+                        } catch (e) {
+                          console.error(e);
+                        } finally {
+                          setIsSubmittingInlineReply(false);
+                        }
+                      }}
+                      className="px-3 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                    >
+                      <SendHorizontal className="w-2.5 h-2.5" />
+                      <span>{isSubmittingInlineReply ? "Sending..." : "Send Reply"}</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
-          </div>
-        </div>
-
-        {/* KPI Dashboard Summary Bar & Filter Bar for Lead Management tabs */}
-        {!isRestrictedToDelivery && isTabPermitted(activeTab) && (activeTab === "kanban" || activeTab === "table" || activeTab === "analytics") && (
-          <>
-            <DashboardStats
-              leads={filteredLeads}
-              currentUser={currentUser}
-              selectedPartner={selectedPartner}
-              readOnly={isReadOnly}
-            />
-            <FilterBar
-              searchTerm={searchTerm}
-              setSearchTerm={handleSearchChange}
-              fromDate={fromDate}
-              setFromDate={handleFromDateChange}
-              toDate={toDate}
-              setToDate={handleToDateChange}
-              selectedWeightage={selectedWeightage}
-              setSelectedWeightage={handleWeightageChange}
-              selectedStage={selectedStage}
-              setSelectedStage={handleStageChange}
-              selectedPartner={selectedPartner}
-              setSelectedPartner={handlePartnerChange}
-              selectedLeadSource={selectedLeadSource}
-              setSelectedLeadSource={handleLeadSourceChange}
-              selectedProgram={selectedProgram}
-              setSelectedProgram={handleProgramChange}
-              isAdmin={isAdmin || isReadOnly}
-              onResetFilters={handleResetFilters}
-              filteredCount={filteredLeads.length}
-              totalCount={
-                selectedStage === "closed_lost" ? userScopedLeads.length : activePipelineBaseCount
-              }
-              dealsLostCount={dealsLostLeads.length}
-              onOpenDealsLost={() => setShowDealsLostModal(true)}
-              activityCounts={activityCounts}
-              onOpenActivityTracker={(status = "all") => {
-                setActivityTrackerInitialStatus(status);
-                setShowActivityTrackerModal(true);
-              }}
-              inactivityFilter={inactivityFilter}
-              setInactivityFilter={setInactivityFilter}
-              silentCount={silentLeadsCount}
-              sortBySilence={sortBySilence}
-              setSortBySilence={setSortBySilence}
-            />
-          </>
-        )}
-
-        {/* Tab Views */}
-        {!isRestrictedToDelivery && isTabPermitted("kanban") && activeTab === "kanban" && (
-          <KanbanBoard
-            leads={displayedPipelineLeads}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-            onUpdateStage={isReadOnly ? () => {} : handleUpdateStage}
-            onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
-            onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
-            onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
-            onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
-            readOnly={isReadOnly}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("table") && activeTab === "table" && (
-          <LeadTable
-            leads={displayedPipelineLeads}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-            onUpdateStage={isReadOnly ? () => {} : handleUpdateStage}
-            onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
-            onUpdateProgram={isReadOnly ? undefined : handleUpdateProgram}
-            onUpdateLeadSource={isReadOnly ? undefined : handleUpdateLeadSource}
-            isAdmin={isAdmin}
-            onExportLeads={canExport ? handleExportLeads : undefined}
-            onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
-            onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
-            externalSortBySilence={sortBySilence}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("outreach") && activeTab === "outreach" && (
-          <OutreachTab
-            coldClients={userScopedColdClients}
-            onAddColdClient={handleAddColdClient}
-            onBulkAddColdClients={handleBulkAddColdClients}
-            onUpdateColdClient={handleUpdateColdClient}
-            onBulkUpdateColdClients={handleBulkUpdateColdClients}
-            onBulkDeleteColdClients={handleBulkDeleteColdClients}
-            onLogTouchpoint={handleLogOutreachTouchpoint}
-            onConvertToLead={handleConvertToLead}
-            onDeleteColdClient={handleDeleteColdClient}
-            currentUser={currentUser}
-            onNavigateToEmailTab={(email, name, company) => {
-              setEmailTabPrefill({ email, name, company });
-              setEmailTabBulkPrefill(null);
-              handleTabChange("email");
-            }}
-            onNavigateToBulkEmailTab={(recipients) => {
-              setEmailTabBulkPrefill(recipients);
-              setEmailTabPrefill(null);
-              handleTabChange("email");
-            }}
-            onFilteredCountChange={setOutreachFilteredCount}
-            onAddAdminComment={handleAddOutreachAdminComment}
-            onMarkAdminCommentRead={handleMarkOutreachAdminCommentRead}
-            onReplyToAdminComment={handleReplyToAdminComment}
-            selectedClientId={selectedOutreachClientId}
-            onSelectClientId={setSelectedOutreachClientId}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("touchpoints") && activeTab === "touchpoints" && (
-          <TouchpointHistoryTab
-            coldClients={userScopedColdClients}
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            onUpdateColdClient={handleUpdateColdClient}
-            onLogTouchpoint={handleLogOutreachTouchpoint}
-            onConvertToLead={handleConvertToLead}
-            onDeleteColdClient={handleDeleteColdClient}
-            onNavigateToTab={handleTabChange}
-            onSelectOutreachClient={(clientId) => {
-              setSelectedOutreachClientId(clientId);
-              handleTabChange("outreach");
-            }}
-            onAddAdminComment={handleAddOutreachAdminComment}
-            onMarkAdminCommentRead={handleMarkOutreachAdminCommentRead}
-            onReplyToAdminComment={handleReplyToAdminComment}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("analytics") && activeTab === "analytics" && (
-          <AnalyticsCharts
-            leads={filteredLeads}
-            currentUser={currentUser}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("forecast") && activeTab === "forecast" && (
-          <ForecastTab
-            leads={leads}
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            readOnly={isReadOnly}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-            onNavigateToTab={handleTabChange}
-            onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
-            onAddInvoice={isReadOnly ? undefined : handleAddLeadInvoice}
-            onUpdateSingleInvoice={isReadOnly ? undefined : handleUpdateLeadSingleInvoice}
-            onDeleteInvoice={isReadOnly ? undefined : handleDeleteLeadInvoice}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("email") && activeTab === "email" && (
-          <EmailCampaignTab
-            leads={userScopedLeads}
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            initialRecipient={emailTabPrefill}
-            initialBulkRecipients={emailTabBulkPrefill}
-            initialAttachments={emailTabAttachmentsPrefill}
-            onNavigateToDeveloper={isAdmin ? () => handleTabChange("developer") : undefined}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("library") && activeTab === "library" && (
-          <LibraryTab
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            onNavigateToEmailWithAttachments={(attachments) => {
-              setEmailTabAttachmentsPrefill(attachments);
-              setEmailTabPrefill(null);
-              setEmailTabBulkPrefill(null);
-              handleTabChange("email");
-            }}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("templates") && activeTab === "templates" && (
-          <TemplatesTab
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("prospector") && activeTab === "prospector" && (
-          <ProspectorTab
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            onNavigateToTab={handleTabChange}
-            onCreateLead={handleCreateLead}
-            onAddColdClient={handleAddColdClient}
-          />
-        )}
-
-        {isTabPermitted("delivery") && activeTab === "delivery" && (
-          <DeliveryTab
-            leads={userScopedLeads}
-            allLeads={leads}
-            currentUser={currentUser}
-            isAdmin={isAdmin}
-            readOnly={isReadOnly}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-          />
-        )}
-
-        {!isRestrictedToDelivery && isTabPermitted("developer") && activeTab === "developer" && isAdmin && (
-          <DeveloperTab onOpenChangePassword={() => setIsChangePasswordModalOpen(true)} />
-        )}
-      </main>
-
-      {/* Floating Notification Toast when Closure Card is sent to Delivery */}
-      {deliveryToast?.show && (
-        <div className="fixed bottom-6 right-6 z-50 p-4 bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-indigo-500/40 backdrop-blur-md flex items-center space-x-4 animate-slideUp">
-          <div className="p-3 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30">
-            <Truck className="w-6 h-6" />
-          </div>
-          <div>
-            <h4 className="text-sm font-black flex items-center space-x-1.5 text-white">
-              <span>Sent to Delivery</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            </h4>
-            <p className="text-xs text-slate-300 mt-0.5">
-              <span className="font-bold text-indigo-300">{deliveryToast.companyName}</span> is now active in Delivery to configure Tenure & track milestones.
-            </p>
-          </div>
-          <div className="flex items-center space-x-2 pl-3 border-l border-slate-800">
             <button
+              type="button"
               onClick={() => {
-                setDeliveryToast(null);
-                handleTabChange("delivery");
+                setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
               }}
-              className="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-black rounded-xl transition shadow-md flex items-center space-x-1 cursor-pointer"
-            >
-              <span>Go to Delivery</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setDeliveryToast(null)}
-              className="p-1.5 text-slate-400 hover:text-white rounded-lg transition cursor-pointer"
+              className="p-1 text-slate-400 hover:text-white rounded-lg transition cursor-pointer shrink-0"
+              title="Dismiss notification"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Real-time Floating Directive Screen Notification for Lead Owner */}
-      {activeFloatingDirective && (
-        <div
-          className={`fixed ${
-            deliveryToast?.show ? "bottom-32" : "bottom-6"
-          } right-6 z-50 max-w-md w-full p-4 bg-slate-900/95 dark:bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-amber-500/50 backdrop-blur-md flex items-start space-x-3.5 animate-slideUp`}
-        >
-          <div className="p-2.5 bg-amber-500/20 text-amber-400 rounded-xl border border-amber-500/30 shrink-0 mt-0.5">
-            <ShieldAlert className="w-5 h-5 text-amber-400 animate-pulse" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                Admin Directive • Outreach
-              </span>
-              <span className="text-[10px] text-slate-400">
-                {new Date(activeFloatingDirective.comment.createdAt).toLocaleTimeString("en-US", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hour12: true,
-                })}
-              </span>
+        {/* Real-time Floating Upcoming Follow-up Reminder for Lead Owner */}
+        {activeFloatingFollowup && !isFloatingFollowupDismissed && (
+          <div
+            className={`fixed ${activeFloatingDirective ? "bottom-56" : deliveryToast?.show ? "bottom-32" : "bottom-6"
+              } right-6 z-50 max-w-md w-full p-4 bg-slate-900/95 dark:bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-indigo-500/50 backdrop-blur-md flex items-start space-x-3.5 animate-slideUp`}
+          >
+            <div className="p-2.5 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30 shrink-0 mt-0.5">
+              <Clock className="w-5 h-5 text-indigo-400 animate-pulse" />
             </div>
-            <h4 className="text-sm font-bold text-white truncate mt-0.5">
-              {activeFloatingDirective.client.companyName}
-            </h4>
-            <p className="text-xs text-slate-300 mt-1 line-clamp-2 italic leading-snug">
-              "{activeFloatingDirective.comment.comment}"
-            </p>
-            <div className="text-[11px] text-slate-400 mt-1">
-              By <span className="font-semibold text-slate-200">{activeFloatingDirective.comment.author}</span>
-            </div>
-
-            <div className="flex items-center space-x-2 mt-3 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedOutreachClientId(activeFloatingDirective.clientId);
-                  handleTabChange("outreach");
-                  setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
-                }}
-                className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
-              >
-                <span>View Lead</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveInlineReplyId(
-                    activeInlineReplyId === activeFloatingDirective.comment.id ? null : activeFloatingDirective.comment.id
-                  );
-                  setInlineReplyText("");
-                }}
-                className="px-2.5 py-1.5 text-xs font-bold bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 rounded-xl transition border border-indigo-500/30 flex items-center gap-1 cursor-pointer"
-              >
-                <Reply className="w-3 h-3" />
-                <span>Reply</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await handleMarkOutreachAdminCommentRead(
-                    activeFloatingDirective.clientId,
-                    activeFloatingDirective.comment.id
-                  );
-                }}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer"
-              >
-                Mark Read
-              </button>
-            </div>
-
-            {/* Quick Inline Reply on Floating Toast */}
-            {activeInlineReplyId === activeFloatingDirective.comment.id && (
-              <div className="mt-2.5 pt-2 border-t border-slate-800 space-y-1.5 animate-in fade-in">
-                <textarea
-                  rows={2}
-                  value={inlineReplyText}
-                  onChange={(e) => setInlineReplyText(e.target.value)}
-                  placeholder={`Reply to ${activeFloatingDirective.comment.author}...`}
-                  className="w-full p-2 text-xs rounded-xl border border-indigo-500/40 bg-slate-900 text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none placeholder:text-slate-500"
-                />
-                <div className="flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setActiveInlineReplyId(null)}
-                    className="px-2 py-1 text-[10px] text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!inlineReplyText.trim() || isSubmittingInlineReply}
-                    onClick={async () => {
-                      try {
-                        setIsSubmittingInlineReply(true);
-                        await handleReplyToAdminComment(
-                          activeFloatingDirective.clientId,
-                          activeFloatingDirective.comment.id,
-                          inlineReplyText.trim()
-                        );
-                        setInlineReplyText("");
-                        setActiveInlineReplyId(null);
-                        setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
-                      } catch (e) {
-                        console.error(e);
-                      } finally {
-                        setIsSubmittingInlineReply(false);
-                      }
-                    }}
-                    className="px-3 py-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer"
-                  >
-                    <SendHorizontal className="w-2.5 h-2.5" />
-                    <span>{isSubmittingInlineReply ? "Sending..." : "Send Reply"}</span>
-                  </button>
-                </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center space-x-1">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Follow-up Reminder • {activeFloatingFollowup.urgencyLabel}</span>
+                </span>
+                <span className="text-[10px] text-slate-400 font-bold">
+                  {activeFloatingFollowup.followUpDate}
+                </span>
               </div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDismissedDirectiveIds((prev) => [...prev, activeFloatingDirective.comment.id]);
-            }}
-            className="p-1 text-slate-400 hover:text-white rounded-lg transition cursor-pointer shrink-0"
-            title="Dismiss notification"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+              <h4 className="text-sm font-bold text-white truncate mt-0.5">
+                {activeFloatingFollowup.companyName}
+              </h4>
+              <div className="text-xs text-slate-300 mt-0.5">
+                Contact: <strong className="text-white">{activeFloatingFollowup.contactName}</strong>
+                {activeFloatingFollowup.followUpTime && ` at ${activeFloatingFollowup.followUpTime}`}
+              </div>
+              {activeFloatingFollowup.notes && (
+                <p className="text-xs text-slate-300 mt-1 line-clamp-2 italic leading-snug bg-white/10 p-1.5 rounded-lg">
+                  "{activeFloatingFollowup.notes}"
+                </p>
+              )}
 
-      {/* Real-time Floating Upcoming Follow-up Reminder for Lead Owner */}
-      {activeFloatingFollowup && !isFloatingFollowupDismissed && (
-        <div
-          className={`fixed ${
-            activeFloatingDirective ? "bottom-56" : deliveryToast?.show ? "bottom-32" : "bottom-6"
-          } right-6 z-50 max-w-md w-full p-4 bg-slate-900/95 dark:bg-slate-900/95 text-white rounded-2xl shadow-2xl border border-indigo-500/50 backdrop-blur-md flex items-start space-x-3.5 animate-slideUp`}
-        >
-          <div className="p-2.5 bg-indigo-500/20 text-indigo-400 rounded-xl border border-indigo-500/30 shrink-0 mt-0.5">
-            <Clock className="w-5 h-5 text-indigo-400 animate-pulse" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center space-x-1">
-                <Sparkles className="w-3 h-3" />
-                <span>Follow-up Reminder • {activeFloatingFollowup.urgencyLabel}</span>
-              </span>
-              <span className="text-[10px] text-slate-400 font-bold">
-                {activeFloatingFollowup.followUpDate}
-              </span>
+              <div className="flex items-center space-x-2 mt-3 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeFloatingFollowup.sourceType === "outreach") {
+                      setSelectedOutreachClientId(activeFloatingFollowup.id);
+                      handleTabChange("outreach");
+                    } else {
+                      setSelectedLead(activeFloatingFollowup.rawItem as Lead);
+                    }
+                    setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
+                  }}
+                  className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
+                >
+                  <span>Open {activeFloatingFollowup.sourceType === "outreach" ? "Lead" : "Pipeline"}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleMarkFollowupCompleted(activeFloatingFollowup);
+                    setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
+                  }}
+                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
+                  title="Mark this follow-up as completed"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Mark Completed</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNotificationCenterOpen(true);
+                    setNotificationCenterTab("followups");
+                  }}
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer"
+                >
+                  View Reminders
+                </button>
+              </div>
             </div>
-            <h4 className="text-sm font-bold text-white truncate mt-0.5">
-              {activeFloatingFollowup.companyName}
-            </h4>
-            <div className="text-xs text-slate-300 mt-0.5">
-              Contact: <strong className="text-white">{activeFloatingFollowup.contactName}</strong>
-              {activeFloatingFollowup.followUpTime && ` at ${activeFloatingFollowup.followUpTime}`}
-            </div>
-            {activeFloatingFollowup.notes && (
-              <p className="text-xs text-slate-300 mt-1 line-clamp-2 italic leading-snug bg-white/10 p-1.5 rounded-lg">
-                "{activeFloatingFollowup.notes}"
-              </p>
-            )}
-
-            <div className="flex items-center space-x-2 mt-3 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeFloatingFollowup.sourceType === "outreach") {
-                    setSelectedOutreachClientId(activeFloatingFollowup.id);
-                    handleTabChange("outreach");
-                  } else {
-                    setSelectedLead(activeFloatingFollowup.rawItem as Lead);
-                  }
-                  setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
-                }}
-                className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
-              >
-                <span>Open {activeFloatingFollowup.sourceType === "outreach" ? "Lead" : "Pipeline"}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await handleMarkFollowupCompleted(activeFloatingFollowup);
-                  setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
-                }}
-                className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center space-x-1 cursor-pointer"
-                title="Mark this follow-up as completed"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>Mark Completed</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsNotificationCenterOpen(true);
-                  setNotificationCenterTab("followups");
-                }}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer"
-              >
-                View Reminders
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
+                setIsFloatingFollowupDismissed(true);
+              }}
+              className="p-1 text-slate-400 hover:text-white rounded-lg transition cursor-pointer shrink-0"
+              title="Dismiss reminder"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setDismissedFollowupReminderIds((prev) => [...prev, activeFloatingFollowup.id]);
-              setIsFloatingFollowupDismissed(true);
-            }}
-            className="p-1 text-slate-400 hover:text-white rounded-lg transition cursor-pointer shrink-0"
-            title="Dismiss reminder"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Lead Detail & Customer Journey Modal (Disabled for Accounts and Delivery Operations) */}
-      {!isRestrictedToDelivery && (
-        <LeadDetailModal
-          lead={selectedLead}
-          currentUser={currentUser}
-          readOnly={isReadOnly}
-          onClose={() => setSelectedLead(null)}
-          onUpdateStage={isReadOnly ? () => {} : handleUpdateStage}
-          onAddNote={isReadOnly ? () => {} : handleAddNote}
-          onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
-          onUpdateDealValue={isReadOnly ? undefined : handleUpdateDealValue}
-          onUpdateProgram={isReadOnly ? undefined : handleUpdateProgram}
-          onUpdateLeadSource={isReadOnly ? undefined : handleUpdateLeadSource}
-          onUpdateOwner={isReadOnly ? undefined : handleUpdateOwner}
-          onUpdateClosureMonth={isReadOnly ? undefined : handleUpdateClosureMonth}
-          onAttachApproachNote={isReadOnly ? undefined : handleAttachApproachNote}
-          onAttachApproachNotes={isReadOnly ? undefined : handleAttachApproachNotes}
-          onRemoveApproachNote={isReadOnly ? undefined : handleRemoveApproachNote}
-          onAttachFinancialDocuments={isReadOnly ? undefined : handleAttachFinancialDocuments}
-          onRemoveFinancialDocument={isReadOnly ? undefined : handleRemoveFinancialDocument}
-          onUpdateCompanyName={isReadOnly ? undefined : handleUpdateCompanyName}
-          onUpdateLocation={isReadOnly ? undefined : handleUpdateLocation}
-          onUpdateCompanyLogo={isReadOnly ? undefined : handleUpdateCompanyLogo}
-          onRemoveCompanyLogo={isReadOnly ? undefined : handleRemoveCompanyLogo}
-          onAddContact={isReadOnly ? undefined : handleAddLeadContact}
-          onRemoveContact={isReadOnly ? undefined : handleRemoveLeadContact}
-          onUpdatePrimaryContact={isReadOnly ? undefined : handleUpdatePrimaryContact}
-          onEditContact={isReadOnly ? undefined : handleEditLeadContact}
-          onSetPrimaryContact={isReadOnly ? undefined : handleSetLeadPrimaryContact}
-          onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
-          onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
-          onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
-          onAddInvoice={isReadOnly ? undefined : handleAddLeadInvoice}
-          onUpdateSingleInvoice={isReadOnly ? undefined : handleUpdateLeadSingleInvoice}
-          onDeleteInvoice={isReadOnly ? undefined : handleDeleteLeadInvoice}
-          onReturnToOutreach={isReadOnly ? undefined : (lead) => handleReturnLeadToOutreach(lead)}
-        />
-      )}
-
-      {/* Deals Lost Archive Modal & Interaction Activity Tracker Modal */}
-      {!isRestrictedToDelivery && (
-        <>
-          <DealsLostModal
-            isOpen={showDealsLostModal}
-            onClose={() => setShowDealsLostModal(false)}
-            lostLeads={dealsLostLeads}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-            onRestoreLead={isReadOnly ? () => {} : handleUpdateStage}
-            onReturnToOutreach={isReadOnly ? undefined : handleReturnLeadToOutreach}
+        {/* Lead Detail & Customer Journey Modal (Disabled for Accounts and Delivery Operations) */}
+        {!isRestrictedToDelivery && (
+          <LeadDetailModal
+            lead={selectedLead}
+            currentUser={currentUser}
             readOnly={isReadOnly}
+            onClose={() => setSelectedLead(null)}
+            onUpdateStage={isReadOnly ? () => { } : handleUpdateStage}
+            onAddNote={isReadOnly ? () => { } : handleAddNote}
+            onDeleteLead={isReadOnly ? undefined : handleDeleteLead}
+            onUpdateDealValue={isReadOnly ? undefined : handleUpdateDealValue}
+            onUpdateProgram={isReadOnly ? undefined : handleUpdateProgram}
+            onUpdateLeadSource={isReadOnly ? undefined : handleUpdateLeadSource}
+            onUpdateOwner={isReadOnly ? undefined : handleUpdateOwner}
+            onUpdateClosureMonth={isReadOnly ? undefined : handleUpdateClosureMonth}
+            onAttachApproachNote={isReadOnly ? undefined : handleAttachApproachNote}
+            onAttachApproachNotes={isReadOnly ? undefined : handleAttachApproachNotes}
+            onRemoveApproachNote={isReadOnly ? undefined : handleRemoveApproachNote}
+            onAttachFinancialDocuments={isReadOnly ? undefined : handleAttachFinancialDocuments}
+            onRemoveFinancialDocument={isReadOnly ? undefined : handleRemoveFinancialDocument}
+            onUpdateCompanyName={isReadOnly ? undefined : handleUpdateCompanyName}
+            onUpdateLocation={isReadOnly ? undefined : handleUpdateLocation}
+            onUpdateCompanyLogo={isReadOnly ? undefined : handleUpdateCompanyLogo}
+            onRemoveCompanyLogo={isReadOnly ? undefined : handleRemoveCompanyLogo}
+            onAddContact={isReadOnly ? undefined : handleAddLeadContact}
+            onRemoveContact={isReadOnly ? undefined : handleRemoveLeadContact}
+            onUpdatePrimaryContact={isReadOnly ? undefined : handleUpdatePrimaryContact}
+            onEditContact={isReadOnly ? undefined : handleEditLeadContact}
+            onSetPrimaryContact={isReadOnly ? undefined : handleSetLeadPrimaryContact}
+            onMoveToBilling={isReadOnly ? undefined : handleMoveLeadToBilling}
+            onSendToDelivery={isReadOnly ? undefined : handleSendToDelivery}
+            onUpdateInvoiceDetails={isReadOnly ? undefined : handleUpdateInvoiceDetails}
+            onAddInvoice={isReadOnly ? undefined : handleAddLeadInvoice}
+            onUpdateSingleInvoice={isReadOnly ? undefined : handleUpdateLeadSingleInvoice}
+            onDeleteInvoice={isReadOnly ? undefined : handleDeleteLeadInvoice}
+            onReturnToOutreach={isReadOnly ? undefined : (lead) => handleReturnLeadToOutreach(lead)}
           />
-          <ActivityTrackerModal
-            isOpen={showActivityTrackerModal}
-            onClose={() => setShowActivityTrackerModal(false)}
-            leads={activePipelineLeads}
-            onSelectLead={(lead) => setSelectedLead(lead)}
-            initialStatus={activityTrackerInitialStatus}
+        )}
+
+        {/* Deals Lost Archive Modal & Interaction Activity Tracker Modal */}
+        {!isRestrictedToDelivery && (
+          <>
+            <DealsLostModal
+              isOpen={showDealsLostModal}
+              onClose={() => setShowDealsLostModal(false)}
+              lostLeads={dealsLostLeads}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+              onRestoreLead={isReadOnly ? () => { } : handleUpdateStage}
+              onReturnToOutreach={isReadOnly ? undefined : handleReturnLeadToOutreach}
+              readOnly={isReadOnly}
+            />
+            <ActivityTrackerModal
+              isOpen={showActivityTrackerModal}
+              onClose={() => setShowActivityTrackerModal(false)}
+              leads={activePipelineLeads}
+              onSelectLead={(lead) => setSelectedLead(lead)}
+              initialStatus={activityTrackerInitialStatus}
+            />
+          </>
+        )}
+
+        {/* Add New Lead Modal (Disabled for Accounts, Delivery Operations & View Only) */}
+        {!isRestrictedToDelivery && !isReadOnly && (
+          <AddLeadModal
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            currentUser={currentUser}
+            onSubmit={handleCreateLead}
           />
-        </>
-      )}
+        )}
 
-      {/* Add New Lead Modal (Disabled for Accounts, Delivery Operations & View Only) */}
-      {!isRestrictedToDelivery && !isReadOnly && (
-        <AddLeadModal
-          isOpen={isAddModalOpen}
-          onClose={() => setIsAddModalOpen(false)}
+        {/* Bulk Upload CSV Modal (Disabled for Accounts, Delivery Operations & View Only) */}
+        {!isRestrictedToDelivery && !isReadOnly && (
+          <BulkUploadModal
+            isOpen={isBulkModalOpen}
+            onClose={() => setIsBulkModalOpen(false)}
+            currentUser={currentUser}
+            onBulkImport={handleBulkImport}
+          />
+        )}
+
+        {/* Change Password Modal */}
+        <ChangePasswordModal
+          isOpen={isChangePasswordModalOpen}
+          onClose={() => setIsChangePasswordModalOpen(false)}
           currentUser={currentUser}
-          onSubmit={handleCreateLead}
         />
-      )}
-
-      {/* Bulk Upload CSV Modal (Disabled for Accounts, Delivery Operations & View Only) */}
-      {!isRestrictedToDelivery && !isReadOnly && (
-        <BulkUploadModal
-          isOpen={isBulkModalOpen}
-          onClose={() => setIsBulkModalOpen(false)}
-          currentUser={currentUser}
-          onBulkImport={handleBulkImport}
-        />
-      )}
-
-      {/* Change Password Modal */}
-      <ChangePasswordModal
-        isOpen={isChangePasswordModalOpen}
-        onClose={() => setIsChangePasswordModalOpen(false)}
-        currentUser={currentUser}
-      />
 
         {/* Footer */}
         <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-4 text-center text-xs text-slate-500">
@@ -3039,8 +3045,8 @@ export default function Home() {
             {isAccounts
               ? "xMonks B2B CRM • Accounts & Billing Department Portal"
               : isDeliveryOnly
-              ? "xMonks B2B CRM • Delivery Operations Portal"
-              : "xMonks B2B Lead Journey CRM • Firebase Integration (`xmonksb2b2`) • Stage Weightage Calculations & Real-Time Date-Time Logs"}
+                ? "xMonks B2B CRM • Delivery Operations Portal"
+                : "xMonks B2B Lead Journey CRM • Firebase Integration (`xmonksb2b2`) • Stage Weightage Calculations & Real-Time Date-Time Logs"}
           </p>
         </footer>
       </div>

@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, XCircle } from "lucide-react";
+import { Filter, RotateCcw, Search, UserCheck, Compass, GraduationCap, XCircle } from "lucide-react";
 import { LeadSilenceStatus } from "@/lib/leadActivity";
+import { formatMonthLabel } from "@/lib/targetsService";
 import { STAGES, STAGE_ORDER } from "@/constants/stages";
 import { VALID_USERS } from "@/constants/users";
 import { LEAD_SOURCES } from "@/constants/leadSources";
@@ -11,12 +12,17 @@ import { PRESET_PROGRAMS } from "@/constants/programs";
 interface FilterBarProps {
   searchTerm: string;
   setSearchTerm: (term: string) => void;
-  fromDate: string;
-  setFromDate: (date: string) => void;
-  toDate: string;
-  setToDate: (date: string) => void;
-  selectedWeightage: string;
-  setSelectedWeightage: (weightage: string) => void;
+  fromDate?: string;
+  setFromDate?: (date: string) => void;
+  toDate?: string;
+  setToDate?: (date: string) => void;
+  selectedWeightage?: string;
+  setSelectedWeightage?: (weightage: string) => void;
+  selectedMonth?: string;
+  setSelectedMonth?: (month: string) => void;
+  availableMonths?: string[];
+  currentMonthKey?: string;
+  lastMonthKey?: string;
   selectedStage: string;
   setSelectedStage: (stage: string) => void;
   selectedLeadSource?: string;
@@ -43,12 +49,11 @@ interface FilterBarProps {
 export const FilterBar: React.FC<FilterBarProps> = ({
   searchTerm,
   setSearchTerm,
-  fromDate,
-  setFromDate,
-  toDate,
-  setToDate,
-  selectedWeightage,
-  setSelectedWeightage,
+  selectedMonth,
+  setSelectedMonth,
+  availableMonths = [],
+  currentMonthKey = "",
+  lastMonthKey = "",
   selectedStage,
   setSelectedStage,
   selectedLeadSource = "all",
@@ -71,15 +76,14 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   activityCounts,
   onOpenActivityTracker,
 }) => {
-  const hasActiveFilters =
+  const hasActiveFilters = Boolean(
     searchTerm ||
-    fromDate ||
-    toDate ||
-    selectedWeightage !== "all" ||
+    (selectedMonth && currentMonthKey && selectedMonth !== currentMonthKey) ||
     selectedStage !== "all" ||
     selectedLeadSource !== "all" ||
     selectedProgram !== "all" ||
-    (isAdmin && selectedPartner !== "all");
+    (isAdmin && selectedPartner !== "all")
+  );
 
   const partnerOptions = [
     { name: "Amit", role: "Sales Representative" },
@@ -105,10 +109,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           />
         </div>
 
-        {/* Filter Controls Grid */}
-        <div
-          className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7 gap-2 items-center flex-1`}
-        >
+        {/* Filter Controls Row */}
+        <div className="flex flex-wrap items-center gap-2 flex-1">
           {/* Client Partner Filter (Admin View) */}
           {isAdmin && setSelectedPartner && (
             <div className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-indigo-200/80 dark:border-indigo-900/50 rounded-xl text-xs">
@@ -175,48 +177,6 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             </div>
           )}
 
-          {/* From Date Filter */}
-          <div className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
-            <Calendar className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
-            <span className="text-slate-400 font-medium whitespace-nowrap">From:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none w-full text-xs font-semibold"
-            />
-          </div>
-
-          {/* To Date Filter */}
-          <div className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
-            <Calendar className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
-            <span className="text-slate-400 font-medium whitespace-nowrap">To:</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none w-full text-xs font-semibold"
-            />
-          </div>
-
-          {/* Weightage Filter */}
-          <div className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
-            <Percent className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-            <span className="text-slate-400 font-medium whitespace-nowrap">Weight:</span>
-            <select
-              value={selectedWeightage}
-              onChange={(e) => setSelectedWeightage(e.target.value)}
-              className="bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none w-full text-xs font-bold cursor-pointer truncate"
-            >
-              <option value="all" className="bg-white dark:bg-slate-900">All Weights</option>
-              {STAGE_ORDER.map((stageKey) => (
-                <option key={stageKey} value={String(STAGES[stageKey].weightage)} className="bg-white dark:bg-slate-900">
-                  {STAGES[stageKey].weightage}% ({STAGES[stageKey].label})
-                </option>
-              ))}
-            </select>
-          </div>
-
           {/* Stage Filter */}
           <div className="flex items-center space-x-1.5 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
             <Filter className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
@@ -233,6 +193,67 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               ))}
             </select>
           </div>
+
+          {/* Month Filter Pills (Replaces From / To / Weight) */}
+          {setSelectedMonth && selectedMonth !== undefined && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(currentMonthKey)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  selectedMonth === currentMonthKey
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
+                }`}
+              >
+                Current Month
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(lastMonthKey)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  selectedMonth === lastMonthKey
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
+                }`}
+              >
+                Last Month
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedMonth("all")}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  selectedMonth === "all"
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-300"
+                }`}
+              >
+                All Time
+              </button>
+
+              <select
+                value={selectedMonth === "all" ? "" : selectedMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedMonth(e.target.value);
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                title="Select specific month"
+              >
+                {selectedMonth === "all" && (
+                  <option value="" disabled>
+                    Specific Month...
+                  </option>
+                )}
+                {availableMonths.map((mKey) => (
+                  <option key={mKey} value={mKey} className="bg-white dark:bg-slate-900">
+                    {formatMonthLabel(mKey)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 

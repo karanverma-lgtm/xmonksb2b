@@ -1,8 +1,56 @@
 import { db } from "./firebase";
 import { collection, doc, setDoc, onSnapshot } from "firebase/firestore";
+import { Lead } from "@/types/lead";
 
 const TARGETS_COLLECTION = "b2b_monthly_targets";
 const LOCAL_TARGETS_KEY = "xmonks_b2b_monthly_targets_v1";
+
+/**
+ * Returns local YYYY-MM string (e.g. "2026-12") without UTC midnight drift.
+ */
+export function getLocalMonthKey(offsetMonths: number = 0): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() + offsetMonths, 1);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+export function formatMonthLabel(monthKey: string): string {
+  if (monthKey === "all") return "All Time";
+  const parts = monthKey.split("-");
+  if (parts.length !== 2) return monthKey;
+  const year = parseInt(parts[0], 10);
+  const monthIdx = parseInt(parts[1], 10) - 1;
+  if (isNaN(year) || isNaN(monthIdx) || monthIdx < 0 || monthIdx > 11) {
+    return monthKey;
+  }
+  return new Date(year, monthIdx, 1).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function getLeadMonthKey(lead: Lead): string {
+  if (lead.closureMonth && /^\d{4}-\d{2}/.test(lead.closureMonth)) {
+    return lead.closureMonth.slice(0, 7);
+  }
+  if (lead.stage === "closure" && Array.isArray(lead.journeyLogs)) {
+    const closureLog = lead.journeyLogs.find(
+      (j) => j.newStage === "closure" && j.timestamp && /^\d{4}-\d{2}/.test(j.timestamp)
+    );
+    if (closureLog) {
+      return closureLog.timestamp.slice(0, 7);
+    }
+  }
+  if (lead.expectedCloseDate && /^\d{4}-\d{2}/.test(lead.expectedCloseDate)) {
+    return lead.expectedCloseDate.slice(0, 7);
+  }
+  if (lead.updatedAt && /^\d{4}-\d{2}/.test(lead.updatedAt)) {
+    return lead.updatedAt.slice(0, 7);
+  }
+  return "";
+}
 
 export interface MonthlyTarget {
   revenueTarget?: number;
