@@ -324,12 +324,12 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <button
               type="button"
               onClick={onOpenDealsLost}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80 transition shadow-2xs cursor-pointer"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/80 transition shadow-2xs cursor-pointer"
               title="View all Deal Lost opportunities & restore or return them to Client List"
             >
-              <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <XCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               <span>Deals Lost</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-blue-600 text-white">
                 {dealsLostCount}
               </span>
             </button>
