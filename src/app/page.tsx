@@ -42,6 +42,7 @@ import { KanbanBoard } from "@/components/KanbanBoard";
 import { LeadTable } from "@/components/LeadTable";
 import { LeadDetailModal } from "@/components/LeadDetailModal";
 import { DealsLostModal } from "@/components/DealsLostModal";
+import { ActivityTrackerModal } from "@/components/ActivityTrackerModal";
 import { AddLeadModal } from "@/components/AddLeadModal";
 import { BulkUploadModal } from "@/components/BulkUploadModal";
 import { AnalyticsCharts } from "@/components/AnalyticsCharts";
@@ -76,7 +77,7 @@ import {
   completeColdClientFollowup,
   returnLeadToOutreach,
 } from "@/lib/outreachService";
-import { getLeadActivitySummary, isLeadSilent } from "@/lib/leadActivity";
+import { getLeadActivitySummary, isLeadSilent, LeadSilenceStatus } from "@/lib/leadActivity";
 import { STAGES } from "@/constants/stages";
 import { LoginForm } from "@/components/LoginForm";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
@@ -372,6 +373,8 @@ export default function Home() {
   const [selectedLeadSource, setSelectedLeadSource] = useState("all");
   const [selectedProgram, setSelectedProgram] = useState("all");
   const [showDealsLostModal, setShowDealsLostModal] = useState(false);
+  const [showActivityTrackerModal, setShowActivityTrackerModal] = useState(false);
+  const [activityTrackerInitialStatus, setActivityTrackerInitialStatus] = useState<"all" | LeadSilenceStatus>("all");
   const [inactivityFilter, setInactivityFilter] = useState<"all" | "silent">("all");
   const [sortBySilence, setSortBySilence] = useState(false);
   const [emailTabPrefill, setEmailTabPrefill] = useState<{ email: string; name?: string; company?: string } | null>(null);
@@ -706,10 +709,25 @@ export default function Home() {
     [userScopedLeads]
   );
 
-  const activePipelineBaseCount = useMemo(
-    () => userScopedLeads.filter((l: Lead) => l.stage !== "closed_lost").length,
+  const activePipelineLeads = useMemo(
+    () => userScopedLeads.filter((l: Lead) => l.stage !== "closed_lost"),
     [userScopedLeads]
   );
+
+  const activePipelineBaseCount = activePipelineLeads.length;
+
+  const activityCounts = useMemo(() => {
+    let fresh = 0;
+    let followup = 0;
+    let overdue = 0;
+    for (const l of activePipelineLeads) {
+      const { status } = getLeadActivitySummary(l);
+      if (status === "fresh") fresh += 1;
+      else if (status === "followup") followup += 1;
+      else overdue += 1;
+    }
+    return { fresh, followup, overdue, total: activePipelineLeads.length };
+  }, [activePipelineLeads]);
 
   const silentLeadsCount = useMemo(
     () => userScopedLeads.filter((l: Lead) => isLeadSilent(l)).length,
@@ -2489,6 +2507,11 @@ export default function Home() {
               }
               dealsLostCount={dealsLostLeads.length}
               onOpenDealsLost={() => setShowDealsLostModal(true)}
+              activityCounts={activityCounts}
+              onOpenActivityTracker={(status = "all") => {
+                setActivityTrackerInitialStatus(status);
+                setShowActivityTrackerModal(true);
+              }}
               inactivityFilter={inactivityFilter}
               setInactivityFilter={setInactivityFilter}
               silentCount={silentLeadsCount}
@@ -2956,17 +2979,26 @@ export default function Home() {
         />
       )}
 
-      {/* Deals Lost Archive Modal (Restore to Pipeline or Send Back to Client List) */}
+      {/* Deals Lost Archive Modal & Interaction Activity Tracker Modal */}
       {!isRestrictedToDelivery && (
-        <DealsLostModal
-          isOpen={showDealsLostModal}
-          onClose={() => setShowDealsLostModal(false)}
-          lostLeads={dealsLostLeads}
-          onSelectLead={(lead) => setSelectedLead(lead)}
-          onRestoreLead={isReadOnly ? () => {} : handleUpdateStage}
-          onReturnToOutreach={isReadOnly ? undefined : handleReturnLeadToOutreach}
-          readOnly={isReadOnly}
-        />
+        <>
+          <DealsLostModal
+            isOpen={showDealsLostModal}
+            onClose={() => setShowDealsLostModal(false)}
+            lostLeads={dealsLostLeads}
+            onSelectLead={(lead) => setSelectedLead(lead)}
+            onRestoreLead={isReadOnly ? () => {} : handleUpdateStage}
+            onReturnToOutreach={isReadOnly ? undefined : handleReturnLeadToOutreach}
+            readOnly={isReadOnly}
+          />
+          <ActivityTrackerModal
+            isOpen={showActivityTrackerModal}
+            onClose={() => setShowActivityTrackerModal(false)}
+            leads={activePipelineLeads}
+            onSelectLead={(lead) => setSelectedLead(lead)}
+            initialStatus={activityTrackerInitialStatus}
+          />
+        </>
       )}
 
       {/* Add New Lead Modal (Disabled for Accounts, Delivery Operations & View Only) */}

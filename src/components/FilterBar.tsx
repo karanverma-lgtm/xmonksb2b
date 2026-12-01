@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, Clock, ArrowUpDown, XCircle } from "lucide-react";
+import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, Clock, ArrowUpDown, XCircle, Activity } from "lucide-react";
+import { LeadSilenceStatus } from "@/lib/leadActivity";
 import { STAGES, STAGE_ORDER } from "@/constants/stages";
 import { VALID_USERS } from "@/constants/users";
 import { LEAD_SOURCES } from "@/constants/leadSources";
@@ -35,6 +36,8 @@ interface FilterBarProps {
   silentCount?: number;
   sortBySilence?: boolean;
   setSortBySilence?: (val: boolean) => void;
+  activityCounts?: { fresh: number; followup: number; overdue: number; total: number };
+  onOpenActivityTracker?: (status?: "all" | LeadSilenceStatus) => void;
 }
 
 export const FilterBar: React.FC<FilterBarProps> = ({
@@ -65,6 +68,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   silentCount = 0,
   sortBySilence = false,
   setSortBySilence,
+  activityCounts,
+  onOpenActivityTracker,
 }) => {
   const hasActiveFilters =
     searchTerm ||
@@ -305,7 +310,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           )}
         </div>
 
-        <div className="flex items-center space-x-2 shrink-0">
+        <div className="flex items-center flex-wrap gap-2 shrink-0">
           {hasActiveFilters && (
             <button
               type="button"
@@ -314,6 +319,32 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Clear Filters</span>
+            </button>
+          )}
+
+          {onOpenActivityTracker && activityCounts && (
+            <button
+              type="button"
+              onClick={() => onOpenActivityTracker("all")}
+              className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-50 dark:bg-slate-800/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 transition shadow-2xs cursor-pointer"
+              title="Interaction Tracker: Green (≤7d) • Amber (8–14d silent) • Red (15+d / no feedback). Click to view full list."
+            >
+              <Activity className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span>Activity</span>
+              <span className="inline-flex items-center space-x-1.5 pl-1 border-l border-slate-200 dark:border-slate-700 text-[10px] font-extrabold">
+                <span className="inline-flex items-center space-x-1 text-emerald-700 dark:text-emerald-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>{activityCounts.fresh}</span>
+                </span>
+                <span className="inline-flex items-center space-x-1 text-amber-700 dark:text-amber-300">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>{activityCounts.followup}</span>
+                </span>
+                <span className="inline-flex items-center space-x-1 text-rose-700 dark:text-rose-300">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  <span>{activityCounts.overdue}</span>
+                </span>
+              </span>
             </button>
           )}
 
