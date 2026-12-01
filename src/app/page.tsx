@@ -2481,7 +2481,12 @@ export default function Home() {
         {/* KPI Dashboard Summary Bar & Filter Bar for Lead Management tabs */}
         {!isRestrictedToDelivery && isTabPermitted(activeTab) && (activeTab === "kanban" || activeTab === "table" || activeTab === "analytics") && (
           <>
-            <DashboardStats leads={filteredLeads} />
+            <DashboardStats
+              leads={filteredLeads}
+              currentUser={currentUser}
+              selectedPartner={selectedPartner}
+              readOnly={isReadOnly}
+            />
             <FilterBar
               searchTerm={searchTerm}
               setSearchTerm={handleSearchChange}
