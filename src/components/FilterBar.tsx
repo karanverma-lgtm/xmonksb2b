@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, Clock, ArrowUpDown, XCircle, Activity } from "lucide-react";
+import { Filter, Calendar, Percent, RotateCcw, Search, UserCheck, Compass, GraduationCap, Clock, ArrowUpDown, XCircle } from "lucide-react";
 import { LeadSilenceStatus } from "@/lib/leadActivity";
 import { STAGES, STAGE_ORDER } from "@/constants/stages";
 import { VALID_USERS } from "@/constants/users";
@@ -323,29 +323,46 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           )}
 
           {onOpenActivityTracker && activityCounts && (
-            <button
-              type="button"
-              onClick={() => onOpenActivityTracker("all")}
-              className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-50 dark:bg-slate-800/80 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 transition shadow-2xs cursor-pointer"
-              title="Interaction Tracker: Green (≤7d) • Amber (8–14d silent) • Red (15+d / no feedback). Click to view full list."
-            >
-              <Activity className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <span>Activity</span>
-              <span className="inline-flex items-center space-x-1.5 pl-1 border-l border-slate-200 dark:border-slate-700 text-[10px] font-extrabold">
-                <span className="inline-flex items-center space-x-1 text-emerald-700 dark:text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>{activityCounts.fresh}</span>
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenActivityTracker("fresh")}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80 transition shadow-2xs cursor-pointer"
+                title="Updated within the last 7 days — click to view all"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                <span>Updated ≤7d</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-emerald-600 text-white">
+                  {activityCounts.fresh}
                 </span>
-                <span className="inline-flex items-center space-x-1 text-amber-700 dark:text-amber-300">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>{activityCounts.followup}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenActivityTracker("followup")}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 transition shadow-2xs cursor-pointer"
+                title="8–14 days silent (Follow-up due) — click to view all"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+                <span>8–14d Silent</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-amber-500 text-white">
+                  {activityCounts.followup}
                 </span>
-                <span className="inline-flex items-center space-x-1 text-rose-700 dark:text-rose-300">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span>{activityCounts.overdue}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenActivityTracker("overdue")}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/80 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80 transition shadow-2xs cursor-pointer"
+                title="15+ days silent or missing feedback — click to view all"
+              >
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                <span>15+d / No Feedback</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
+                  {activityCounts.overdue}
                 </span>
-              </span>
-            </button>
+              </button>
+            </>
           )}
 
           {onOpenDealsLost && (
