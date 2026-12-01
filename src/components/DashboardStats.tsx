@@ -21,6 +21,7 @@ import {
   getLocalMonthKey,
   formatMonthLabel,
   getLeadMonthKey,
+  matchesPeriodFilter,
 } from "@/lib/targetsService";
 
 interface DashboardStatsProps {
@@ -76,12 +77,11 @@ export const DashboardStats: React.FC<DashboardStatsProps> = ({
     return "all";
   }, [selectedPartner, currentUser]);
 
-  // Scoped active leads matching the selected month
+  // Scoped active leads matching the selected month or year
   const scopedLeads = useMemo(() => {
     return leads.filter((l) => {
       if (l.stage === "closed_lost") return false;
-      if (activeMonth === "all") return true;
-      return getLeadMonthKey(l) === activeMonth;
+      return matchesPeriodFilter(getLeadMonthKey(l), activeMonth);
     });
   }, [leads, activeMonth]);
 

@@ -78,7 +78,7 @@ import {
   returnLeadToOutreach,
 } from "@/lib/outreachService";
 import { getLeadActivitySummary, isLeadSilent, LeadSilenceStatus } from "@/lib/leadActivity";
-import { getLocalMonthKey, getLeadMonthKey } from "@/lib/targetsService";
+import { getLocalMonthKey, getLeadMonthKey, matchesPeriodFilter } from "@/lib/targetsService";
 import { STAGES } from "@/constants/stages";
 import { LoginForm } from "@/components/LoginForm";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
@@ -650,9 +650,9 @@ export default function Home() {
       return false;
     }
 
-    // 4. Month filter (Defaults to Current Month; "all" shows All Time)
-    if (selectedMonth && selectedMonth !== "all") {
-      if (getLeadMonthKey(lead) !== selectedMonth) return false;
+    // 4. Month / Year filter (Defaults to Current Month; "all" shows All Time; "YYYY" shows whole year)
+    if (!matchesPeriodFilter(getLeadMonthKey(lead), selectedMonth)) {
+      return false;
     }
 
     // 5. From / To Date filter (kept if set in preferences)

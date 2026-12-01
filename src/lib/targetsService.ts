@@ -18,6 +18,7 @@ export function getLocalMonthKey(offsetMonths: number = 0): string {
 
 export function formatMonthLabel(monthKey: string): string {
   if (monthKey === "all") return "All Time";
+  if (/^\d{4}$/.test(monthKey)) return monthKey;
   const parts = monthKey.split("-");
   if (parts.length !== 2) return monthKey;
   const year = parseInt(parts[0], 10);
@@ -29,6 +30,17 @@ export function formatMonthLabel(monthKey: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/**
+ * Matches a lead's YYYY-MM key against "all", "YYYY" (full year), or "YYYY-MM" (year + month).
+ */
+export function matchesPeriodFilter(leadMonthKey: string, selectedPeriod?: string): boolean {
+  if (!selectedPeriod || selectedPeriod === "all") return true;
+  if (/^\d{4}$/.test(selectedPeriod)) {
+    return leadMonthKey.startsWith(`${selectedPeriod}-`);
+  }
+  return leadMonthKey === selectedPeriod;
 }
 
 export function getLeadMonthKey(lead: Lead): string {

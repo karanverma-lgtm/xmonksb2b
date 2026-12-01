@@ -3,7 +3,21 @@
 import React from "react";
 import { Filter, RotateCcw, Search, UserCheck, Compass, GraduationCap, XCircle } from "lucide-react";
 import { LeadSilenceStatus } from "@/lib/leadActivity";
-import { formatMonthLabel } from "@/lib/targetsService";
+
+const MONTH_OPTIONS = [
+  { value: "01", label: "January" },
+  { value: "02", label: "February" },
+  { value: "03", label: "March" },
+  { value: "04", label: "April" },
+  { value: "05", label: "May" },
+  { value: "06", label: "June" },
+  { value: "07", label: "July" },
+  { value: "08", label: "August" },
+  { value: "09", label: "September" },
+  { value: "10", label: "October" },
+  { value: "11", label: "November" },
+  { value: "12", label: "December" },
+];
 import { STAGES, STAGE_ORDER } from "@/constants/stages";
 import { VALID_USERS } from "@/constants/users";
 import { LEAD_SOURCES } from "@/constants/leadSources";
@@ -233,25 +247,81 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 All Time
               </button>
 
-              <select
-                value={selectedMonth === "all" ? "" : selectedMonth}
-                onChange={(e) => {
-                  if (e.target.value) setSelectedMonth(e.target.value);
-                }}
-                className="px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
-                title="Select specific month"
-              >
-                {selectedMonth === "all" && (
-                  <option value="" disabled>
-                    Specific Month...
-                  </option>
-                )}
-                {availableMonths.map((mKey) => (
-                  <option key={mKey} value={mKey} className="bg-white dark:bg-slate-900">
-                    {formatMonthLabel(mKey)}
-                  </option>
-                ))}
-              </select>
+              {(() => {
+                const selectedYear = /^\d{4}/.test(selectedMonth) ? selectedMonth.slice(0, 4) : "";
+                const selectedMonthNum = /^\d{4}-(\d{2})/.test(selectedMonth)
+                  ? selectedMonth.slice(5, 7)
+                  : "";
+
+                const yearSet = new Set<string>();
+                if (currentMonthKey && /^\d{4}/.test(currentMonthKey)) {
+                  yearSet.add(currentMonthKey.slice(0, 4));
+                }
+                availableMonths.forEach((mKey) => {
+                  if (/^\d{4}/.test(mKey)) {
+                    yearSet.add(mKey.slice(0, 4));
+                  }
+                });
+                const availableYears = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+
+                return (
+                  <>
+                    {/* Select Year */}
+                    <select
+                      value={selectedYear}
+                      onChange={(e) => {
+                        const newYear = e.target.value;
+                        if (!newYear) {
+                          setSelectedMonth("all");
+                        } else if (selectedMonthNum) {
+                          setSelectedMonth(`${newYear}-${selectedMonthNum}`);
+                        } else {
+                          setSelectedMonth(newYear);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                      title="Select year"
+                    >
+                      <option value="" className="bg-white dark:bg-slate-900">
+                        Select Year...
+                      </option>
+                      {availableYears.map((yr) => (
+                        <option key={yr} value={yr} className="bg-white dark:bg-slate-900">
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Select Month */}
+                    <select
+                      value={selectedMonthNum}
+                      onChange={(e) => {
+                        const newMonth = e.target.value;
+                        if (!newMonth) {
+                          setSelectedMonth(selectedYear || "all");
+                        } else {
+                          const yr =
+                            selectedYear ||
+                            (currentMonthKey ? currentMonthKey.slice(0, 4) : "") ||
+                            String(new Date().getFullYear());
+                          setSelectedMonth(`${yr}-${newMonth}`);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 cursor-pointer"
+                      title="Select month"
+                    >
+                      <option value="" className="bg-white dark:bg-slate-900">
+                        {selectedYear ? "All Months" : "Select Month..."}
+                      </option>
+                      {MONTH_OPTIONS.map((m) => (
+                        <option key={m.value} value={m.value} className="bg-white dark:bg-slate-900">
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                );
+              })()}
             </div>
           )}
         </div>
