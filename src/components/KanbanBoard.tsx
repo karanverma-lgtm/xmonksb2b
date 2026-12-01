@@ -453,7 +453,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                           <div className="flex items-center space-x-1 text-[11px] text-slate-500">
                             <Calendar className="w-3 h-3 text-slate-400" />
-                            <span>Close: {lead.expectedCloseDate}</span>
+                            <span>Close: {lead.closureMonth || lead.expectedCloseDate}</span>
                           </div>
 
                           {/* Quick Stage Controls (Disabled in View Only Mode) */}

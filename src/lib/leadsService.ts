@@ -742,9 +742,12 @@ export async function updateLeadClosureMonth(
     author: author,
   };
 
+  const isFullDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmedNew);
+
   const updatedLead: Lead = {
     ...target,
     closureMonth: trimmedNew || undefined,
+    expectedCloseDate: isFullDate ? trimmedNew : target.expectedCloseDate,
     updatedAt: timestampIso,
     journeyLogs: [monthLog, ...target.journeyLogs],
   };
@@ -752,11 +755,15 @@ export async function updateLeadClosureMonth(
   // Firestore Update
   try {
     const docRef = doc(db, COLLECTION_NAME, leadId);
-    await updateDoc(docRef, {
+    const firestoreUpdates: Record<string, unknown> = {
       closureMonth: trimmedNew || null,
       updatedAt: timestampIso,
       journeyLogs: updatedLead.journeyLogs,
-    });
+    };
+    if (isFullDate) {
+      firestoreUpdates.expectedCloseDate = trimmedNew;
+    }
+    await updateDoc(docRef, firestoreUpdates);
   } catch (err) {
     console.warn("Firestore closure month update skipped, updating local state", err);
   }
