@@ -222,6 +222,11 @@ export default function Home() {
       currentUser.allowedTabs[0] === "delivery")
   );
   const isRestrictedToDelivery = isAccounts || isDeliveryOnly;
+  const isTemplatesOnly = Boolean(
+    currentUser?.allowedTabs &&
+      currentUser.allowedTabs.length === 1 &&
+      currentUser.allowedTabs[0] === "templates"
+  );
   const isReadOnly = Boolean(
     currentUser?.readOnly ||
     currentUser?.role.toLowerCase().includes("viewer") ||
@@ -394,6 +399,11 @@ export default function Home() {
         initialTabLoadedRef.current = true;
         if (isRestrictedToDelivery) {
           setActiveTab("delivery");
+        } else if (currentUser?.allowedTabs && currentUser.allowedTabs.length > 0) {
+          const allowed = currentUser.allowedTabs.map((t) => (t === "pipeline" ? "kanban" : t));
+          setActiveTab(
+            allowed.includes(prefs.activeTab) ? (prefs.activeTab as NavTab) : (allowed[0] as NavTab)
+          );
         } else if (prefs.activeTab === "developer" && !isAdmin) {
           setActiveTab("kanban");
         } else {
@@ -1807,6 +1817,7 @@ export default function Home() {
             </div>
 
             {/* Right: Live Follow-up Reminder Pill + Notifications Trigger */}
+            {!isTemplatesOnly && (
             <div className="flex items-center space-x-2.5 shrink-0">
               {/* On-Screen Follow-up Alert Pill (Live Header Reminder) */}
               {followupReminders.length > 0 && (
@@ -2484,6 +2495,7 @@ export default function Home() {
                 )}
               </div>
             </div>
+            )}
           </div>
 
           {/* KPI Dashboard Summary Bar & Filter Bar for Lead Management tabs */}

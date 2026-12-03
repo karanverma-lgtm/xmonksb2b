@@ -135,6 +135,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     return true;
   };
+  const hasPipelineAccess = isTabAllowed("kanban") || isTabAllowed("table");
+  const isTemplatesOnly = Boolean(
+    currentUser?.allowedTabs &&
+      currentUser.allowedTabs.length === 1 &&
+      currentUser.allowedTabs[0] === "templates"
+  );
 
   const handleTabClick = (tab: NavTab) => {
     setActiveTab(tab);
@@ -353,14 +359,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 B2B
               </span>
               <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                {isAccounts ? "Accounts" : isDeliveryOnly ? "Delivery" : "v2.0"}
+                {isAccounts ? "Accounts" : isDeliveryOnly ? "Delivery" : isTemplatesOnly ? "Templates" : "v2.0"}
               </span>
             </div>
           </div>
         </div>
 
         <div className="flex items-center space-x-2">
-          {!isAccounts && !isDeliveryOnly && !isReadOnly && (
+          {!isAccounts && !isDeliveryOnly && !isReadOnly && hasPipelineAccess && (
             <button
               onClick={onOpenAddModal}
               className="p-2 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-md shadow-indigo-500/20 flex items-center space-x-1"
@@ -421,11 +427,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       B2B
                     </span>
                     <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex-shrink-0">
-                      {isAccounts ? "Accounts" : isDeliveryOnly ? "Delivery" : "v2.0"}
+                      {isAccounts ? "Accounts" : isDeliveryOnly ? "Delivery" : isTemplatesOnly ? "Templates" : "v2.0"}
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5 font-medium">
-                    {isAccounts ? "Finance & Invoicing" : isDeliveryOnly ? "Delivery Operations" : "Stage Weightage CRM"}
+                    {isAccounts
+                      ? "Finance & Invoicing"
+                      : isDeliveryOnly
+                      ? "Delivery Operations"
+                      : isTemplatesOnly
+                      ? "Templates Hub"
+                      : "Stage Weightage CRM"}
                   </p>
                 </div>
               )}
@@ -454,7 +466,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* Quick Actions Strip */}
-          {!isAccounts && !isDeliveryOnly && !isReadOnly && (
+          {!isAccounts && !isDeliveryOnly && !isReadOnly && hasPipelineAccess && (
             <div className="space-y-1.5">
               <SpringButton
                 variant="primary"
@@ -535,7 +547,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </div>
 
-              {!isAccounts && !isDeliveryOnly && (
+              {!isAccounts && !isDeliveryOnly && hasPipelineAccess && (
                 <div className="pt-1.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-[11px]">
                   <div>
                     <span className="text-[10px] text-slate-400 block font-medium">Pipeline Value</span>
@@ -591,6 +603,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         ? "Accounts"
                         : isDeliveryOnly
                         ? "Delivery Operations"
+                        : isTemplatesOnly
+                        ? "Templates Access"
                         : isReadOnly
                         ? "Viewer (View Only)"
                         : currentUser.username.toLowerCase() === "admin"

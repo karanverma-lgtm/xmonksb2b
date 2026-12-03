@@ -106,6 +106,17 @@ export const VALID_USERS: UserAccount[] = [
     allowedTabs: ["kanban", "forecast"],
     readOnly: true,
   },
+  {
+    username: "gundeep",
+    password: "peednug",
+    name: "Gundeep",
+    role: "Templates Access",
+    designation: "Templates Hub",
+    email: "gundeep@xmonks.com",
+    phone: "",
+    avatarColor: "from-emerald-600 to-teal-600",
+    allowedTabs: ["templates"],
+  },
 ];
 
 export function getUserProfile(
@@ -198,6 +209,7 @@ export function getCanonicalOwnerName(name?: string | null): string {
   if (lower === "accounts" || lower === "accounts department") return "Accounts Department";
   if (lower === "vikram") return "Vikram";
   if (lower === "mani") return "Mani";
+  if (lower === "gundeep") return "Gundeep";
 
   for (const u of VALID_USERS) {
     const uName = u.name.toLowerCase();
